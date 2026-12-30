@@ -1,0 +1,172 @@
+name: Build OctoSplus
+
+# Everything runs on GitHub. This repo holds research + patches only.
+# The OctoGram base tree is cloned inside the runner, patched there,
+# compiled there, and the APK comes back as an artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "inspect = find base + patch report only, build = patch + compile"
+        type: choice
+        options: [inspect, build]
+        default: inspect
+      base_ref:
+        description: "OctoGram commit/tag with TLRPC LAYER 182 (empty = auto-find)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: octosplus-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Checkout OctoSplus fork (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: base
+
+      - name: Runner specs
+        run: nproc && free -h && df -h /
+
+      - name: Preserve patches before base checkout
+        run: cp -r base/octosplus ./octosplus-patches
+
+      - name: Find layer-182 base commit (remote only)
+        run: |
+          set -euxo pipefail
+          cd base
+          if [ -n "${{ inputs.base_ref }}" ]; then
+            git checkout "${{ inputs.base_ref }}"
+          else
+            # Auto-find: newest commit whose TLRPC.java says LAYER = 182
+            found=""
+            for c in $(git rev-list --all -- TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java | head -300); do
+              if git show "$c:TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java" 2>/dev/null | grep -Eq 'LAYER[[:space:]]*=[[:space:]]*182[[:space:]]*;'; then
+                found="$c"; break
+              fi
+            done
+            if [ -z "$found" ]; then
+              echo "No layer-182 commit found in first 300 TLRPC revisions."
+              echo "Pass base_ref manually."
+              exit 1
+            fi
+            git checkout "$found"
+          fi
+          git log -1 --oneline
+          grep -RInE 'LAYER[[:space:]]*=[[:space:]]*[0-9]+' \
+            TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java | head -5
+
+      - name: Inspect base (pins, flavors, patch points)
+        run: |
+          set -uxo pipefail
+          cd base
+          {
+            echo "== gradle pins =="
+            grep -RInE 'compileSdk|targetSdk|minSdk|ndkVersion|buildToolsVersion|JavaVersion|jvmTarget' \
+              build.gradle TMessagesProj/build.gradle gradle.properties 2>/dev/null | head -60
+            echo "== flavors =="
+            grep -RInE 'flavorDimensions|productFlavors|applicationId' \
+              TMessagesProj/build.gradle TMessagesProj_App/build.gradle \
+              TMessagesProj_AppStandalone/build.gradle 2>/dev/null | head -80
+            echo "== modules =="
+            cat settings.gradle 2>/dev/null | head -40
+          } | tee ../inspect-report.txt
+
+      - name: Patch dry-run report
+        run: |
+          set -uxo pipefail
+          # Step-0 result: TCP-obfuscated works on 8443, not 443.
+          # Patch 03 still says 443, fix the port before applying.
+          sed -i 's/SPLUS_PORT = 443/SPLUS_PORT = 8443/' octosplus-patches/patches/03-dc-addresses.py
+          python3 octosplus-patches/patches/apply_patches.py "$PWD/base" 2>&1 | tee patch-dryrun.log
+          echo "dry-run exit: ${PIPESTATUS[0]}"
+
+      - name: Upload inspect report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: octosplus-inspect
+          path: |
+            inspect-report.txt
+            patch-dryrun.log
+          if-no-files-found: ignore
+
+      - name: Stop after inspect
+        if: inputs.mode == 'inspect'
+        run: echo "Inspect mode done. Read the artifact, fix patch templates, rerun with mode=build."
+
+      - name: Apply patches
+        if: inputs.mode == 'build'
+        run: |
+          set -euxo pipefail
+          python3 octosplus-patches/patches/apply_patches.py "$PWD/base" --apply 2>&1 | tee patch-apply.log
+
+      - name: Set up JDK 17
+        if: inputs.mode == 'build'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK licenses and dummy config
+        if: inputs.mode == 'build'
+        run: |
+          set -euxo pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          cd base
+          printf 'sdk.dir=%s\nMAPS_API_KEY=dummy\n' "$ANDROID_HOME" > local.properties
+          # Dummy google-services.json wherever the base expects one
+          for d in TMessagesProj TMessagesProj_App TMessagesProj_AppStandalone; do
+            if [ -d "$d" ] && [ ! -f "$d/google-services.json" ]; then
+              printf '{"project_info":{"project_number":"0","project_id":"dummy","storage_bucket":"dummy"},"client":[{"client_info":{"mobilesdk_app_id":"1:0:android:0","android_client_info":{"package_name":"io.github.yazdaninfo.octosplus"}},"oauth_client":[],"api_key":[{"current_key":"dummy"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}\n' > "$d/google-services.json"
+            fi
+          done
+
+      - name: Cache Gradle
+        if: inputs.mode == 'build'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('base/**/*.gradle*', 'base/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+
+      - name: Compile (standalone, debug first)
+        if: inputs.mode == 'build'
+        working-directory: base
+        run: |
+          set -euxo pipefail
+          chmod +x gradlew
+          # Pick the standalone debug task the base actually offers.
+          ./gradlew tasks --all > ../gradle-tasks.txt 2>&1 || true
+          task=$(grep -oE 'assemble[A-Za-z]*Standalone[A-Za-z]*Debug' ../gradle-tasks.txt | head -1 || true)
+          if [ -z "$task" ]; then
+            task=$(grep -oE 'assemble[A-Za-z]*Debug' ../gradle-tasks.txt | head -1 || true)
+          fi
+          echo "Gradle task: $task"
+          test -n "$task"
+          ./gradlew "$task" -Pandroid.injected.testOnly=false \
+            --stacktrace 2>&1 | tee ../build.log
+
+      - name: Upload APK and logs
+        if: always() && inputs.mode == 'build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: octosplus-apk
+          path: |
+            base/**/build/outputs/apk/**/*.apk
+            build.log
+            patch-apply.log
+            gradle-tasks.txt
+          if-no-files-found: warn
