@@ -2150,6 +2150,536 @@ jobs:
                       stream.writeString(delete_account_code == null ? "" : delete_account_code);
                   }
               }''')
+          # Parser sweep 2026-12-31: the 13 real wire diffs the finale
+          # had not patched, verified against SPlusthon 1.1.4 types,
+          # plus priority extra types that can land in updates and
+          # messages. Same pattern as User and chatFull above: a
+          # _splus subclass reads the SPlus wire, the pinned class
+          # stays for local DB data. See octosplus/COMPAT.md.
+          # SponsoredMessage: SPlus ctor 0xed5383f7. No url and title
+          # pair, instead from_id, chat invite, channel post, start
+          # param, webpage and app before the message text, and
+          # button_text is optional at bit 2048 with no photo or
+          # color tail.
+          edit_class("public static class TL_sponsoredMessage extends TLObject {", [
+              (r"public TL_peerColor color;",
+               "public TL_peerColor color;\n\n        public boolean show_peer_photo;\n\n        public Peer from_id;\n\n        public ChatInvite chat_invite;\n\n        public String chat_invite_hash;\n\n        public int channel_post;\n\n        public String start_param;\n\n        public TL_sponsoredWebPage webpage;\n\n        public BotApp app;"),
+              (r"public static TL_sponsoredMessage TLdeserialize\(AbstractSerializedData stream, int constructor, boolean exception\) \{.*?TL_sponsoredMessage result = new TL_sponsoredMessage\(\);\s+result\.readParams\(stream, exception\);\s+return result;\s+\}",
+               "public static TL_sponsoredMessage TLdeserialize(AbstractSerializedData stream, int constructor, boolean exception) {\n\n            TL_sponsoredMessage result = null;\n\n            if (constructor == TL_sponsoredMessage.constructor) {\n\n                result = new TL_sponsoredMessage();\n\n            } else if (constructor == 0xed5383f7) {\n\n                result = new TL_sponsoredMessage_splus();\n\n            }\n\n            if (result == null) {\n\n                if (exception) {\n\n                    throw new RuntimeException(String.format(\"can't parse magic %x in TL_sponsoredMessage\", constructor));\n\n                } else {\n\n                    return null;\n\n                }\n\n            }\n\n            result.readParams(stream, exception);\n\n            return result;\n\n        }"),
+          ])
+          insert_after_class("public static class TL_sponsoredMessage extends TLObject {", '''    public static class TL_sponsoredWebPage extends TLObject {
+                  public static final int constructor = 0x3db8ec63;
+                  public int flags;
+                  public String url;
+                  public String site_name;
+                  public Photo photo;
+                  public static TL_sponsoredWebPage TLdeserialize(AbstractSerializedData stream, int constructor, boolean exception) {
+                      if (TL_sponsoredWebPage.constructor != constructor) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("can't parse magic %x in TL_sponsoredWebPage", constructor));
+                          } else {
+                              return null;
+                          }
+                      }
+                      TL_sponsoredWebPage result = new TL_sponsoredWebPage();
+                      result.readParams(stream, exception);
+                      return result;
+                  }
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      flags = stream.readInt32(exception);
+                      url = stream.readString(exception);
+                      site_name = stream.readString(exception);
+                      if ((flags & 1) != 0) {
+                          photo = Photo.TLdeserialize(stream, stream.readInt32(exception), exception);
+                      }
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      flags = photo != null ? (flags | 1) : (flags &~ 1);
+                      stream.writeInt32(flags);
+                      stream.writeString(url == null ? "" : url);
+                      stream.writeString(site_name == null ? "" : site_name);
+                      if ((flags & 1) != 0) {
+                          photo.serializeToStream(stream);
+                      }
+                  }
+              }
+
+              public static class TL_sponsoredMessage_splus extends TL_sponsoredMessage {
+                  public static final int constructor = 0xed5383f7;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      flags = stream.readInt32(exception);
+                      recommended = (flags & 32) != 0;
+                      show_peer_photo = (flags & 64) != 0;
+                      random_id = stream.readByteArray(exception);
+                      if ((flags & 8) != 0) {
+                          from_id = Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                      }
+                      if ((flags & 16) != 0) {
+                          chat_invite = ChatInvite.TLdeserialize(stream, stream.readInt32(exception), exception);
+                          chat_invite_hash = stream.readString(exception);
+                      }
+                      if ((flags & 4) != 0) {
+                          channel_post = stream.readInt32(exception);
+                      }
+                      if ((flags & 1) != 0) {
+                          start_param = stream.readString(exception);
+                      }
+                      if ((flags & 512) != 0) {
+                          webpage = TL_sponsoredWebPage.TLdeserialize(stream, stream.readInt32(exception), exception);
+                          if (webpage != null) {
+                              url = webpage.url;
+                              title = webpage.site_name;
+                              photo = webpage.photo;
+                          }
+                      }
+                      if ((flags & 1024) != 0) {
+                          app = BotApp.TLdeserialize(stream, stream.readInt32(exception), exception);
+                      }
+                      message = stream.readString(exception);
+                      if ((flags & 2) != 0) {
+                          int magic = stream.readInt32(exception);
+                          if (magic != 0x1cb5c415) {
+                              if (exception) {
+                                  throw new RuntimeException(String.format("wrong Vector magic, got %x", magic));
+                              }
+                              return;
+                          }
+                          int count = stream.readInt32(exception);
+                          for (int a = 0; a < count; a++) {
+                              MessageEntity object = MessageEntity.TLdeserialize(stream, stream.readInt32(exception), exception);
+                              if (object == null) {
+                                  return;
+                              }
+                              entities.add(object);
+                          }
+                      }
+                      if ((flags & 2048) != 0) {
+                          button_text = stream.readString(exception);
+                      }
+                      if ((flags & 128) != 0) {
+                          sponsor_info = stream.readString(exception);
+                      }
+                      if ((flags & 256) != 0) {
+                          additional_info = stream.readString(exception);
+                      }
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      flags = recommended ? (flags | 32) : (flags &~ 32);
+                      flags = show_peer_photo ? (flags | 64) : (flags &~ 64);
+                      flags = from_id != null ? (flags | 8) : (flags &~ 8);
+                      flags = chat_invite != null ? (flags | 16) : (flags &~ 16);
+                      flags = channel_post != 0 ? (flags | 4) : (flags &~ 4);
+                      flags = start_param != null ? (flags | 1) : (flags &~ 1);
+                      flags = webpage != null ? (flags | 512) : (flags &~ 512);
+                      flags = app != null ? (flags | 1024) : (flags &~ 1024);
+                      flags = entities.isEmpty() ? (flags &~ 2) : (flags | 2);
+                      flags = button_text != null ? (flags | 2048) : (flags &~ 2048);
+                      flags = sponsor_info != null ? (flags | 128) : (flags &~ 128);
+                      flags = additional_info != null ? (flags | 256) : (flags &~ 256);
+                      stream.writeInt32(flags);
+                      stream.writeByteArray(random_id);
+                      if ((flags & 8) != 0) {
+                          from_id.serializeToStream(stream);
+                      }
+                      if ((flags & 16) != 0) {
+                          chat_invite.serializeToStream(stream);
+                          stream.writeString(chat_invite_hash == null ? "" : chat_invite_hash);
+                      }
+                      if ((flags & 4) != 0) {
+                          stream.writeInt32(channel_post);
+                      }
+                      if ((flags & 1) != 0) {
+                          stream.writeString(start_param);
+                      }
+                      if ((flags & 512) != 0) {
+                          webpage.serializeToStream(stream);
+                      }
+                      if ((flags & 1024) != 0) {
+                          app.serializeToStream(stream);
+                      }
+                      stream.writeString(message == null ? "" : message);
+                      if ((flags & 2) != 0) {
+                          stream.writeInt32(0x1cb5c415);
+                          stream.writeInt32(entities.size());
+                          for (int a = 0; a < entities.size(); a++) {
+                              entities.get(a).serializeToStream(stream);
+                          }
+                      }
+                      if ((flags & 2048) != 0) {
+                          stream.writeString(button_text);
+                      }
+                      if ((flags & 128) != 0) {
+                          stream.writeString(sponsor_info);
+                      }
+                      if ((flags & 256) != 0) {
+                          stream.writeString(additional_info);
+                      }
+                  }
+              }''')
+          # MessageActionRequestedPeer: SPlus ctor 0xfe77345d carries
+          # one peer object, not a vector. peers still gets filled so
+          # existing UI code keeps working.
+          edit_class("public static abstract class MessageAction extends TLObject {", [
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n\n                case 0xfe77345d:\n\n                    result = new TL_messageActionRequestedPeer_splus();\n\n                    break;\n\n                case 0xb8257746:\n\n                    result = new TL_messageActionProtectedMessage();\n\n                    break;"),
+          ])
+          edit_class("public static class TL_messageActionRequestedPeer extends MessageAction {", [
+              (r"public int button_id;",
+               "public int button_id;\n\n        public Peer peer;"),
+          ])
+          insert_after_class("public static class TL_messageActionRequestedPeer extends MessageAction {", '''    public static class TL_messageActionRequestedPeer_splus extends TL_messageActionRequestedPeer {
+                  public static final int constructor = 0xfe77345d;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      button_id = stream.readInt32(exception);
+                      peer = Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                      if (peer != null) {
+                          peers.add(peer);
+                      }
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeInt32(button_id);
+                      if (peer != null) {
+                          peer.serializeToStream(stream);
+                      } else if (!peers.isEmpty()) {
+                          peers.get(0).serializeToStream(stream);
+                      } else {
+                          new TL_peerUser().serializeToStream(stream);
+                      }
+                  }
+              }
+
+              public static class TL_messageActionProtectedMessage extends MessageAction {
+                  public static final int constructor = 0xb8257746;
+                  public String id;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      id = stream.readString(exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeString(id == null ? "" : id);
+                  }
+              }''')
+          # MessageReplyStoryHeader: SPlus ctor 0x9c98bfc1 carries
+          # user_id int64, not a peer object. peer is rebuilt from it.
+          edit_class("public static abstract class MessageReplyHeader extends TLObject {", [
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n\n                case 0x9c98bfc1:\n\n                    result = new TL_messageReplyStoryHeader_splus();\n\n                    break;"),
+          ])
+          edit_class("public static class TL_messageReplyStoryHeader extends MessageReplyHeader {", [
+              (r"public static final int constructor = 0xe5af939;",
+               "public static final int constructor = 0xe5af939;\n\n        public long user_id;"),
+          ])
+          insert_after_class("public static class TL_messageReplyStoryHeader extends MessageReplyHeader {", '''    public static class TL_messageReplyStoryHeader_splus extends TL_messageReplyStoryHeader {
+                  public static final int constructor = 0x9c98bfc1;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      user_id = stream.readInt64(exception);
+                      TL_peerUser peerUser = new TL_peerUser();
+                      peerUser.user_id = user_id;
+                      peer = peerUser;
+                      story_id = stream.readInt32(exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeInt64(user_id != 0 ? user_id : (peer != null ? peer.user_id : 0));
+                      stream.writeInt32(story_id);
+                  }
+              }''')
+          # KeyboardButtonRequestPeer: SPlus ctor 0x0d0b468c has no
+          # max_quantity tail.
+          edit_class("public static abstract class KeyboardButton extends TLObject {", [
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n\n                case 0x0d0b468c:\n\n                    result = new TL_keyboardButtonRequestPeer_splus();\n\n                    break;"),
+          ])
+          insert_after_class("public static class TL_keyboardButtonRequestPeer extends KeyboardButton {", '''    public static class TL_keyboardButtonRequestPeer_splus extends TL_keyboardButtonRequestPeer {
+                  public static final int constructor = 0x0d0b468c;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      text = stream.readString(exception);
+                      button_id = stream.readInt32(exception);
+                      peer_type = RequestPeerType.TLdeserialize(stream, stream.readInt32(exception), exception);
+                      max_quantity = 1;
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeString(text);
+                      stream.writeInt32(button_id);
+                      peer_type.serializeToStream(stream);
+                  }
+              }''')
+          # MessageActionPaymentSentMe: same ctor, SPlus appends a
+          # charge object after shipping_option_id. In place fix.
+          edit_class("public static class TL_messageActionPaymentSentMe extends MessageAction {", [
+              (r"public String shipping_option_id;",
+               "public String shipping_option_id;\n\n        public TL_paymentCharge charge;"),
+              (r"if \(\(flags & 2\) != 0\) \{\s+shipping_option_id = stream\.readString\(exception\);\s+\}\s+\}",
+               "if ((flags & 2) != 0) {\n\n                shipping_option_id = stream.readString(exception);\n\n            }\n\n            charge = TL_paymentCharge.TLdeserialize(stream, stream.readInt32(exception), exception);\n\n        }"),
+              (r"if \(\(flags & 2\) != 0\) \{\s+stream\.writeString\(shipping_option_id\);\s+\}\s+\}",
+               "if ((flags & 2) != 0) {\n\n                stream.writeString(shipping_option_id);\n\n            }\n\n            if (charge != null) {\n\n                charge.serializeToStream(stream);\n\n            } else {\n\n                TL_paymentCharge empty = new TL_paymentCharge();\n\n                empty.id = \"\";\n\n                empty.provider_charge_id = \"\";\n\n                empty.serializeToStream(stream);\n\n            }\n\n        }"),
+          ])
+          insert_after_class("public static class TL_messageActionPaymentSentMe extends MessageAction {", '''    public static class TL_paymentCharge extends TLObject {
+                  public static final int constructor = 0xea02c27e;
+                  public String id;
+                  public String provider_charge_id;
+                  public static TL_paymentCharge TLdeserialize(AbstractSerializedData stream, int constructor, boolean exception) {
+                      if (TL_paymentCharge.constructor != constructor) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("can't parse magic %x in TL_paymentCharge", constructor));
+                          } else {
+                              return null;
+                          }
+                      }
+                      TL_paymentCharge result = new TL_paymentCharge();
+                      result.readParams(stream, exception);
+                      return result;
+                  }
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      id = stream.readString(exception);
+                      provider_charge_id = stream.readString(exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeString(id == null ? "" : id);
+                      stream.writeString(provider_charge_id == null ? "" : provider_charge_id);
+                  }
+              }''')
+          # AttachMenuBot: same ctor, peer_types vector only when
+          # flag bit 8 is set. That bit doubles as show_in_attach_menu
+          # on SPlus, so a non-empty list forces it on serialize.
+          edit_class("public static class TL_attachMenuBot extends AttachMenuBot {", [
+              (r"bot_id = stream\.readInt64\(exception\);\s+short_name = stream\.readString\(exception\);\s+int magic = stream\.readInt32\(exception\);",
+               "bot_id = stream.readInt64(exception);\n\n            short_name = stream.readString(exception);\n\n            if ((flags & 8) != 0) {\n\n            int magic = stream.readInt32(exception);"),
+              (r"peer_types\.add\(object\);\s+\}\s+magic = stream\.readInt32\(exception\);\s+if \(magic != 0x1cb5c415\) \{\s+if \(exception\) \{\s+throw new RuntimeException\(String\.format\(\"wrong Vector magic, got %x\", magic\)\);\s+\}\s+return;\s+\}\s+count = stream\.readInt32\(exception\);",
+               "peer_types.add(object);\n\n            }\n\n            }\n\n            int magic = stream.readInt32(exception);\n\n            if (magic != 0x1cb5c415) {\n\n                if (exception) {\n\n                    throw new RuntimeException(String.format(\"wrong Vector magic, got %x\", magic));\n\n                }\n\n                return;\n\n            }\n\n            int count = stream.readInt32(exception);"),
+              (r"flags = side_menu_disclaimer_needed \? \(flags \| 32\) : \(flags &~ 32\);",
+               "flags = side_menu_disclaimer_needed ? (flags | 32) : (flags &~ 32);\n\n            if (!peer_types.isEmpty()) {\n\n                flags |= 8;\n\n            }"),
+              (r"stream\.writeString\(short_name\);\s+stream\.writeInt32\(0x1cb5c415\);\s+int count = peer_types\.size\(\);\s+stream\.writeInt32\(count\);\s+for \(int a = 0; a < count; a\+\+\) \{\s+peer_types\.get\(a\)\.serializeToStream\(stream\);\s+\}\s+stream\.writeInt32\(0x1cb5c415\);\s+count = icons\.size\(\);",
+               "stream.writeString(short_name);\n\n            if ((flags & 8) != 0) {\n\n                stream.writeInt32(0x1cb5c415);\n\n                int count = peer_types.size();\n\n                stream.writeInt32(count);\n\n                for (int a = 0; a < count; a++) {\n\n                    peer_types.get(a).serializeToStream(stream);\n\n                }\n\n            }\n\n            stream.writeInt32(0x1cb5c415);\n\n            int count = icons.size();"),
+          ])
+          # help.TimezonesList: same ctor, hash int32 after the vector.
+          # Serialize already wrote it, read never did.
+          edit_class("public static class TL_help_timezonesList extends help_timezonesList {", [
+              (r"timezones\.add\(TL_timezone\.TLdeserialize\(stream, stream\.readInt32\(exception\), exception\)\);\s+\}\s+\}",
+               "timezones.add(TL_timezone.TLdeserialize(stream, stream.readInt32(exception), exception));\n\n            }\n\n            hash = stream.readInt32(exception);\n\n        }"),
+          ])
+          # InputMediaInvoice: SPlus ctor 0x8eb5a6d5, provider string
+          # is unconditional, extended_media stays at flag bit 4.
+          edit_class("public static class TL_inputMediaInvoice extends InputMedia {", [
+              (r"public static final int constructor = 0x405fef0d;",
+               "public static final int constructor = 0x8eb5a6d5;"),
+              (r"if \(\(flags & 8\) != 0\) \{\s+provider = stream\.readString\(exception\);\s+\}",
+               "provider = stream.readString(exception);"),
+              (r"stream\.writeInt32\(constructor\);\s+stream\.writeInt32\(flags\);",
+               "stream.writeInt32(constructor);\n\n            flags &= ~8;\n\n            stream.writeInt32(flags);"),
+              (r"stream\.writeString\(provider\);",
+               "stream.writeString(provider == null ? \"\" : provider);"),
+          ])
+          # InputStickerSetItem: SPlus ctor 0x32da9e9c, keywords
+          # string at flag bit 2 after mask_coords.
+          edit_class("public static class TL_inputStickerSetItem extends TLObject {", [
+              (r"public static final int constructor = 0xffa0a496;",
+               "public static final int constructor = 0x32da9e9c;"),
+              (r"public TL_maskCoords mask_coords;",
+               "public TL_maskCoords mask_coords;\n\n        public String keywords;"),
+              (r"if \(\(flags & 1\) != 0\) \{\s+mask_coords = TL_maskCoords\.TLdeserialize\(stream, stream\.readInt32\(exception\), exception\);\s+\}\s+\}",
+               "if ((flags & 1) != 0) {\n\n                mask_coords = TL_maskCoords.TLdeserialize(stream, stream.readInt32(exception), exception);\n\n            }\n\n            if ((flags & 2) != 0) {\n\n                keywords = stream.readString(exception);\n\n            }\n\n        }"),
+              (r"stream\.writeInt32\(constructor\);\s+stream\.writeInt32\(flags\);",
+               "stream.writeInt32(constructor);\n\n            flags = keywords != null ? (flags | 2) : (flags &~ 2);\n\n            stream.writeInt32(flags);"),
+              (r"if \(\(flags & 1\) != 0\) \{\s+mask_coords\.serializeToStream\(stream\);\s+\}\s+\}",
+               "if ((flags & 1) != 0) {\n\n                mask_coords.serializeToStream(stream);\n\n            }\n\n            if ((flags & 2) != 0) {\n\n                stream.writeString(keywords);\n\n            }\n\n        }"),
+          ])
+          # InputReplyToStory: SPlus ctor 0x15b0f283 carries an
+          # InputUser, not an InputPeer. Convert both ways so story
+          # replies keep working from the existing peer field.
+          edit_class("public static class TL_inputReplyToStory extends InputReplyTo {", [
+              (r"public static final int constructor = 0x5881323a;",
+               "public static final int constructor = 0x15b0f283;\n\n        public InputUser user_id;"),
+              (r"peer = InputPeer\.TLdeserialize\(stream, stream\.readInt32\(exception\), exception\);\s+story_id = stream\.readInt32\(exception\);",
+               "user_id = InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);\n\n            if (user_id != null) {\n\n                TL_inputPeerUser peerUser = new TL_inputPeerUser();\n\n                peerUser.user_id = user_id.user_id;\n\n                peerUser.access_hash = user_id.access_hash;\n\n                peer = peerUser;\n\n            }\n\n            story_id = stream.readInt32(exception);"),
+              (r"stream\.writeInt32\(constructor\);\s+peer\.serializeToStream\(stream\);\s+stream\.writeInt32\(story_id\);",
+               "stream.writeInt32(constructor);\n\n            if (user_id != null) {\n\n                user_id.serializeToStream(stream);\n\n            } else if (peer instanceof TL_inputPeerUser) {\n\n                TL_inputUser inputUser = new TL_inputUser();\n\n                inputUser.user_id = peer.user_id;\n\n                inputUser.access_hash = peer.access_hash;\n\n                inputUser.serializeToStream(stream);\n\n            } else if (peer != null) {\n\n                peer.serializeToStream(stream);\n\n            } else {\n\n                new TL_inputUser().serializeToStream(stream);\n\n            }\n\n            stream.writeInt32(story_id);"),
+          ])
+          # InputStorePaymentPremiumGiveaway: SPlus ctor 0x7c9375e6,
+          # no prize_description and no winners_are_visible bit.
+          edit_class("public static class TL_inputStorePaymentPremiumGiveaway extends InputStorePaymentPurpose {", [
+              (r"public static final int constructor = 0x160544ca;",
+               "public static final int constructor = 0x7c9375e6;"),
+              (r"if \(\(flags & 16\) != 0\) \{\s+prize_description = stream\.readString\(exception\);\s+\}\s+",
+               ""),
+              (r"flags = winners_are_visible \? \(flags \| 8\) : \(flags &~ 8\);",
+               "flags &= ~(8 | 16);"),
+              (r"if \(\(flags & 16\) != 0\) \{\s+stream\.writeString\(prize_description\);\s+\}\s+",
+               ""),
+          ])
+          # auth.SentCodeTypeFirebaseSms: SPlus ctor 0xe57b1432 has
+          # no play_integrity_nonce at flag bit 4.
+          edit_class("public static abstract class auth_SentCodeType extends TLObject {", [
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n\n                case 0xe57b1432:\n\n                    result = new TL_auth_sentCodeTypeFirebaseSms_splus();\n\n                    break;"),
+          ])
+          insert_after_class("public static class TL_auth_sentCodeTypeFirebaseSms extends auth_SentCodeType {", '''    public static class TL_auth_sentCodeTypeFirebaseSms_splus extends TL_auth_sentCodeTypeFirebaseSms {
+                  public static final int constructor = 0xe57b1432;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      flags = stream.readInt32(exception);
+                      if ((flags & 1) != 0) {
+                          nonce = stream.readByteArray(exception);
+                      }
+                      if ((flags & 2) != 0) {
+                          receipt = stream.readString(exception);
+                      }
+                      if ((flags & 2) != 0) {
+                          push_timeout = stream.readInt32(exception);
+                      }
+                      length = stream.readInt32(exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeInt32(flags &~ 4);
+                      if ((flags & 1) != 0) {
+                          stream.writeByteArray(nonce);
+                      }
+                      if ((flags & 2) != 0) {
+                          stream.writeString(receipt);
+                      }
+                      if ((flags & 2) != 0) {
+                          stream.writeInt32(push_timeout);
+                      }
+                      stream.writeInt32(length);
+                  }
+              }''')
+          # payments.CheckedGiftCode: SPlus ctor 0xb722f158 carries
+          # from_id unconditionally, no flag bit 16.
+          edit_class("public static class TL_payments_checkedGiftCode extends TLObject {", [
+              (r"public static TL_payments_checkedGiftCode TLdeserialize\(AbstractSerializedData stream, int constructor, boolean exception\) \{.*?TL_payments_checkedGiftCode result = new TL_payments_checkedGiftCode\(\);\s+result\.readParams\(stream, exception\);\s+return result;\s+\}",
+               "public static TL_payments_checkedGiftCode TLdeserialize(AbstractSerializedData stream, int constructor, boolean exception) {\n\n            TL_payments_checkedGiftCode result = null;\n\n            if (constructor == TL_payments_checkedGiftCode.constructor) {\n\n                result = new TL_payments_checkedGiftCode();\n\n            } else if (constructor == 0xb722f158) {\n\n                result = new TL_payments_checkedGiftCode_splus();\n\n            }\n\n            if (result == null) {\n\n                if (exception) {\n\n                    throw new RuntimeException(String.format(\"can't parse magic %x in TL_payments_checkedGiftCode\", constructor));\n\n                } else {\n\n                    return null;\n\n                }\n\n            }\n\n            result.readParams(stream, exception);\n\n            return result;\n\n        }"),
+          ])
+          insert_after_class("public static class TL_payments_checkedGiftCode extends TLObject {", '''    public static class TL_payments_checkedGiftCode_splus extends TL_payments_checkedGiftCode {
+                  public static final int constructor = 0xb722f158;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      flags = stream.readInt32(exception);
+                      via_giveaway = (flags & 4) != 0;
+                      from_id = Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                      if ((flags & 8) != 0) {
+                          giveaway_msg_id = stream.readInt32(exception);
+                      }
+                      if ((flags & 1) != 0) {
+                          to_id = stream.readInt64(exception);
+                      }
+                      date = stream.readInt32(exception);
+                      months = stream.readInt32(exception);
+                      if ((flags & 2) != 0) {
+                          used_date = stream.readInt32(exception);
+                      }
+                      int magic = stream.readInt32(exception);
+                      if (magic != 0x1cb5c415) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("wrong Vector magic, got %x", magic));
+                          }
+                          return;
+                      }
+                      int count = stream.readInt32(exception);
+                      for (int a = 0; a < count; a++) {
+                          Chat object = Chat.TLdeserialize(stream, stream.readInt32(exception), exception);
+                          if (object == null) {
+                              return;
+                          }
+                          chats.add(object);
+                      }
+                      magic = stream.readInt32(exception);
+                      if (magic != 0x1cb5c415) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("wrong Vector magic, got %x", magic));
+                          }
+                          return;
+                      }
+                      count = stream.readInt32(exception);
+                      for (int a = 0; a < count; a++) {
+                          User object = User.TLdeserialize(stream, stream.readInt32(exception), exception);
+                          if (object == null) {
+                              return;
+                          }
+                          users.add(object);
+                      }
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      flags = via_giveaway ? (flags | 4) : (flags &~ 4);
+                      flags &= ~16;
+                      stream.writeInt32(flags);
+                      if (from_id != null) {
+                          from_id.serializeToStream(stream);
+                      } else {
+                          new TL_peerUser().serializeToStream(stream);
+                      }
+                      if ((flags & 8) != 0) {
+                          stream.writeInt32(giveaway_msg_id);
+                      }
+                      if ((flags & 1) != 0) {
+                          stream.writeInt64(to_id);
+                      }
+                      stream.writeInt32(date);
+                      stream.writeInt32(months);
+                      if ((flags & 2) != 0) {
+                          stream.writeInt32(used_date);
+                      }
+                      stream.writeInt32(0x1cb5c415);
+                      stream.writeInt32(chats.size());
+                      for (int a = 0; a < chats.size(); a++) {
+                          chats.get(a).serializeToStream(stream);
+                      }
+                      stream.writeInt32(0x1cb5c415);
+                      stream.writeInt32(users.size());
+                      for (int a = 0; a < users.size(); a++) {
+                          users.get(a).serializeToStream(stream);
+                      }
+                  }
+              }''')
+          # UserType variants: User already reads the trailing
+          # user_type constructor as an int, these classes give the
+          # Business, Notify and Unknown forms a real type as well.
+          insert_after_class("public static class TL_user extends User {", '''    public static class TL_userTypeBusiness extends TLObject {
+                  public static final int constructor = 0xbb40bf2e;
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                  }
+              }
+
+              public static class TL_userTypeNotify extends TLObject {
+                  public static final int constructor = 0x3eab4210;
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                  }
+              }
+
+              public static class TL_userTypeUnknown extends TLObject {
+                  public static final int constructor = 0xd4d0613d;
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                  }
+              }''')
+          # bots.BotInfo: name, about, description. Exact recipe, so
+          # it joins the BotInfo dispatch instead of failing parse.
+          edit_class("public static abstract class BotInfo extends TLObject {", [
+              (r"public long user_id;",
+               "public long user_id;\n\n        public String name;\n\n        public String about;"),
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n\n                case 0xe8a775b0:\n\n                    result = new TL_bots_botInfo();\n\n                    break;"),
+          ])
+          insert_after_class("public static class TL_botInfo extends BotInfo {", '''    public static class TL_bots_botInfo extends BotInfo {
+                  public static final int constructor = 0xe8a775b0;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      name = stream.readString(exception);
+                      about = stream.readString(exception);
+                      description = stream.readString(exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeString(name == null ? "" : name);
+                      stream.writeString(about == null ? "" : about);
+                      stream.writeString(description == null ? "" : description);
+                  }
+              }''')
           tlrpc_file.write_text(tl, encoding="utf-8")
           print("TLRPC SPlus schema finale applied")
           # Deep links: SPlus links open inside OctoSplus, Telegram links stay external.
@@ -3240,6 +3770,13 @@ jobs:
           grep -q "class TL_messageActionContactReturned" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -q "class TL_help_peerColorOption_splus" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -q "class TL_chatInviteExported_splus" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          for ctor in 0xed5383f7 0x3db8ec63 0xfe77345d 0xb8257746 0x9c98bfc1 0x0d0b468c 0x8f31b327 0xea02c27e 0xd90d8dfe 0x7b74ed71 0x8eb5a6d5 0x32da9e9c 0x15b0f283 0x7c9375e6 0xe57b1432 0xb722f158 0xbb40bf2e 0x3eab4210 0xd4d0613d 0xe8a775b0; do
+            grep -q "$ctor" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing parser constructor $ctor"; exit 1; }
+          done
+          for cls in TL_sponsoredMessage_splus TL_sponsoredWebPage TL_messageActionRequestedPeer_splus TL_messageActionProtectedMessage TL_messageReplyStoryHeader_splus TL_keyboardButtonRequestPeer_splus TL_paymentCharge TL_auth_sentCodeTypeFirebaseSms_splus TL_payments_checkedGiftCode_splus TL_userTypeBusiness TL_userTypeNotify TL_userTypeUnknown TL_bots_botInfo; do
+            grep -q "class $cls" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing parser class $cls"; exit 1; }
+          done
+          ! grep -Eq "0x405fef0d|0xffa0a496|0x5881323a|0x160544ca" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           for ctor in 0xe547869b 0xee22b9a8 0xf7bc68ba 0x456e8987 0x4bc6589a 0xfeb16771 0xb1f2061f 0xad8c9a23 0xe39a8f03 0x3ef1a9bf 0xf2f2330a 0x42c6978f 0xefea3803 0x53577479 0x48cdc6d8 0x0a4314f5 0x9738bb15 0x88bf9319 0x3dcd7a87 0x441a1ec2 0x7fb3ddc0 0x633a65a0 0x92eadf91; do
             grep -q "$ctor" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing sweep constructor $ctor"; exit 1; }
           done
