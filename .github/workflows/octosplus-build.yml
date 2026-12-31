@@ -1723,7 +1723,7 @@ jobs:
               (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{', 'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity);\n\t\t\treturn;\n\t\t}', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
-              (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity")) {\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
+              (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.Toast.makeText(fragment.getContext(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java", [
               (r'            webView\.addJavascriptInterface\(new WebViewProxy\(\), "TelegramWebviewProxy"\);', '            webView.addJavascriptInterface(new WebViewProxy(), "TelegramWebviewProxy");\n            webView.addJavascriptInterface(new WebViewProxy(), "SoroushWebviewProxy");', 1),
@@ -1833,24 +1833,14 @@ jobs:
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java", [
               (r"                /\*if \(ChatObject\.canChangeChatInfo\(chat\)\) \{\n                    editItemVisible = true;\n                \}\*/\n                editItemVisible = true;",
                "                editItemVisible = ChatObject.canUserDoAdminAction(chat, ChatObject.ACTION_CHANGE_INFO);"),
-              (r"                    if \(!getUserConfig\(\)\.isPremium\(\)\) \{\n                        showDialog\(new PremiumFeatureBottomSheet\(ProfileActivity\.this, PremiumPreviewFragment\.PREMIUM_FEATURE_NAME_COLOR, true\)\);\n                        return;\n                    \}\n",
-               ""),
+              (r"showDialog\(new PremiumFeatureBottomSheet\(ProfileActivity\.this, PremiumPreviewFragment\.PREMIUM_FEATURE_NAME_COLOR, true\)\);",
+               "showDialog(new AlertDialog.Builder(getContext(), getResourceProvider()).setTitle(\"Soroush Plus Pro\").setMessage(\"Name and profile colors need Soroush Plus Pro on this account.\").setPositiveButton(LocaleController.getString(R.string.OK), null).create());"),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/TopicsFragment.java", [
               (r"ChatObject\.canCreateTopic\(chatLocal\)", "ChatObject.canManageTopics(chatLocal)", 1),
           ])
-          # Pro settings: allow changing name/profile colors without
-          # faking isPremium. Server may still reject, apply path stays.
-          edit("TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java", [
-              (r"button\.setText\(isChannel \? buttonUnlocked : \(!getUserConfig\(\)\.isPremium\(\) \? buttonLocked : buttonUnlocked\), false\);",
-               "button.setText(buttonUnlocked, false);", 1),
-              (r"button\.setText\(!getUserConfig\(\)\.isPremium\(\) \? buttonLocked : buttonUnlocked, true\);",
-               "button.setText(buttonUnlocked, true);", 1),
-              (r"if \(!isChannel && hasUnsavedChanged\(\) && getUserConfig\(\)\.isPremium\(\)\) \{",
-               "if (!isChannel && hasUnsavedChanged()) {", 2),
-              (r"if \(applying \|\| !isChannel && !getUserConfig\(\)\.isPremium\(\)\) \{",
-               "if (applying) {", 1),
-          ])
+          # Pro colors stay gated: non-Pro sees the honest Pro alert
+          # above and in PeerColorActivity, local color never changes.
           # Emoji/sticker spam and dead Telegram-only fetches from logs.
           edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java", [
               (r"    public static CharSequence replaceWithRestrictedEmoji\(CharSequence cs, Paint\.FontMetricsInt fontMetrics, Runnable update\) \{\n        if \(SharedConfig\.useSystemEmoji \|\| cs == null \|\| cs\.length\(\) == 0\) \{",
@@ -1902,7 +1892,7 @@ jobs:
           # Other Telegram links stay external. Slug resolves on SPlus.
           edit("TMessagesProj/src/main/AndroidManifest.xml", [
               (r'                <data android:host="splus\.ir" android:scheme="https" />\n            </intent-filter>',
-               '                <data android:host="splus.ir" android:scheme="https" />\n            </intent-filter>\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data android:host="t.me" android:pathPrefix="/addtheme/" android:scheme="http" />\n                <data android:host="t.me" android:pathPrefix="/addtheme/" android:scheme="https" />\n                <data android:host="telegram.me" android:pathPrefix="/addtheme/" android:scheme="https" />\n            </intent-filter>\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data android:host="addtheme" android:scheme="tg" />\n            </intent-filter>\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT" />\n                <data android:scheme="content" android:mimeType="text/xml" />\n                <data android:scheme="content" android:mimeType="text/plain" />\n                <data android:scheme="content" android:mimeType="application/octet-stream" />\n                <data android:scheme="file" android:mimeType="text/xml" />\n                <data android:scheme="file" android:mimeType="text/plain" />\n                <data android:scheme="file" android:mimeType="application/octet-stream" />\n                <data android:host="*" android:pathPattern=".*\\\\.attheme" />\n                <data android:host="*" android:pathPattern=".*\\\\..*\\\\.attheme" />\n                <data android:host="*" android:pathPattern=".*\\\\..*\\\\..*\\\\.attheme" />\n            </intent-filter>', 1),
+               '                <data android:host="splus.ir" android:scheme="https" />\n            </intent-filter>\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data android:host="t.me" android:pathPrefix="/addtheme/" android:scheme="http" />\n                <data android:host="t.me" android:pathPrefix="/addtheme/" android:scheme="https" />\n                <data android:host="telegram.me" android:pathPrefix="/addtheme/" android:scheme="https" />\n            </intent-filter>\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data android:host="addtheme" android:scheme="tg" />\n            </intent-filter>\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT" />\n                <data android:scheme="content" android:mimeType="text/xml" />\n                <data android:scheme="content" android:mimeType="text/plain" />\n                <data android:scheme="content" android:mimeType="application/octet-stream" />\n                <data android:scheme="file" android:mimeType="text/xml" />\n                <data android:scheme="file" android:mimeType="text/plain" />\n                <data android:scheme="file" android:mimeType="application/octet-stream" />\n                <data android:host="*" android:pathPattern=".*\\\\.attheme" />\n                <data android:host="*" android:pathPattern=".*\\\\..*\\\\.attheme" />\n                <data android:host="*" android:pathPattern=".*\\\\..*\\\\..*\\\\.attheme" />\n                <data android:host="*" android:pathPattern=".*\\\\.asptheme" />\n                <data android:host="*" android:pathPattern=".*\\\\..*\\\\.asptheme" />\n                <data android:host="*" android:pathPattern=".*\\\\..*\\\\..*\\\\.asptheme" />\n            </intent-filter>', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
               (r'if \(host\.equals\("splus\.ir"\)\) \{',
@@ -1910,7 +1900,7 @@ jobs:
           ])
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
               (r"                        final String scheme = data\.getScheme\(\);\n                        if \(scheme != null\) \{",
-               "                        final String scheme = data.getScheme();\n                        if ((\"content\".equals(scheme) || \"file\".equals(scheme)) && UserConfig.getInstance(currentAccount).isClientActivated()) {\n                            String themeFileName = MediaController.getFileName(data);\n                            if (themeFileName != null && themeFileName.toLowerCase().endsWith(\".attheme\")) {\n                                String themePath = MediaController.copyFileToCache(data, \"file\");\n                                if (themePath != null) {\n                                    Theme.ThemeInfo themeInfo = Theme.applyThemeFile(new java.io.File(themePath), themeFileName, null, true);\n                                    if (themeInfo != null) {\n                                        presentFragment(new ThemePreviewActivity(themeInfo));\n                                    } else {\n                                        Toast.makeText(this, LocaleController.getString(\"IncorrectTheme\", R.string.IncorrectTheme), Toast.LENGTH_SHORT).show();\n                                    }\n                                }\n                            }\n                        }\n                        if (scheme != null) {"),
+               "                        final String scheme = data.getScheme();\n                        if ((\"content\".equals(scheme) || \"file\".equals(scheme)) && UserConfig.getInstance(currentAccount).isClientActivated()) {\n                            String themeFileName = MediaController.getFileName(data);\n                            if (themeFileName != null && (themeFileName.toLowerCase().endsWith(\".attheme\") || themeFileName.toLowerCase().endsWith(\".asptheme\"))) {\n                                String themePath = MediaController.copyFileToCache(data, \"file\");\n                                if (themePath != null) {\n                                    Theme.ThemeInfo themeInfo = Theme.applyThemeFile(new java.io.File(themePath), themeFileName, null, true);\n                                    if (themeInfo != null) {\n                                        presentFragment(new ThemePreviewActivity(themeInfo));\n                                    } else {\n                                        Toast.makeText(this, LocaleController.getString(\"IncorrectTheme\", R.string.IncorrectTheme), Toast.LENGTH_SHORT).show();\n                                    }\n                                }\n                            }\n                        }\n                        if (scheme != null) {"),
           ])
           edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java", [
               (r"        \} else if \(false\) \{\n            String path = uri\.getPath\(\);\n            if \(path != null && path\.length\(\) > 1\) \{\n                if \(all\) \{\n                    return true;\n                \}\n                path = path\.substring\(1\)\.toLowerCase\(\);\n                if \(path\.equals\(\"iv\"\) \|\| path\.startsWith\(\"s/\"\)\) \{",
@@ -2028,6 +2018,217 @@ jobs:
           edit("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/DatacenterActivity.java", [
               (r"int dcID = \(position - datacenterStart\) \+ 1;",
                "int dcID = new int[]{1, 2, 4, 6, 8}[position - datacenterStart];", 2),
+          ])
+
+
+          # Similar-things sweep: Telegram-only and OctoGram-only
+          # pages, fetches and links that cannot work on SPlus.
+          # OctoGram update checker fetched OctoGram OTA history and
+          # could offer the wrong APK. No update, no private beta.
+          edit_exact("TMessagesProj/src/main/java/it/octogram/android/utils/UpdatesManager.java", [
+              (r"    public static boolean canReceivePrivateBetaUpdates\(\) \{\n",
+               "    public static boolean canReceivePrivateBetaUpdates() {\n        if (true) {\n            return false;\n        }\n"),
+              (r"    public static void isUpdateAvailable\(UpdatesManagerCheckInterface callback\) \{\n",
+               "    public static void isUpdateAvailable(UpdatesManagerCheckInterface callback) {\n        callback.onNoUpdate();\n        if (true) {\n            return;\n        }\n"),
+          ])
+          edit("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoUpdatesUI.java", [
+              (r'\.onClick\(\(\) -> MessagesController\.getInstance\(fragment\.getCurrentAccount\(\)\)\.openByUserName\("OctoGramApp", fragment, 1\)\)\n                            \.value\("@OctoGramApp"\)',
+               '.onClick(() -> fragment.getParentActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/YazdanInfo/OctoSplus/releases"))))\n                            .value("YazdanInfo/OctoSplus")', 1),
+              (r'Uri\.parse\(String\.format\("https://github\.com/OctoGramApp/OctoGram/tree/%s", BuildConfig\.GIT_COMMIT_HASH\)\)',
+               'Uri.parse("https://github.com/YazdanInfo/OctoSplus")', 1),
+          ])
+          # OctoGram language packs and emoji packs fetched raw
+          # OctoGram assets. Server langpack stays, local emoji only.
+          edit_exact("TMessagesProj/src/main/java/it/octogram/android/utils/LanguageController.java", [
+              (r"    public static void loadRemoteLanguageFromCache\(Locale locale, boolean withReload\) \{\n",
+               "    public static void loadRemoteLanguageFromCache(Locale locale, boolean withReload) {\n        if (true) {\n            return;\n        }\n"),
+          ])
+          edit_exact("TMessagesProj/src/main/java/it/octogram/android/CustomEmojiController.java", [
+              (r"                    try \{\n                        String json = new StandardHTTPRequest\(.*?                    \} finally \{\n                        statusLoading = LOADED_REMOTE;\n                        AndroidUtilities\.runOnUIThread\(listener::onLoaded\);\n                    \}",
+               "                    statusLoading = LOADED_REMOTE;\n                    AndroidUtilities.runOnUIThread(listener::onLoaded);"),
+          ])
+          edit("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/CrashesActivity.java", [
+              (r'private final String REPORT_URL = "https://github\.com/OctoGramApp/OctoGram/issues/new[^"]*";',
+               'private final String REPORT_URL = "https://github.com/YazdanInfo/OctoSplus/issues/new";', 1),
+          ])
+          edit("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoMainSettingsUI.java", [
+              (r'Uri\.parse\(String\.format\("https://%s/privacy", OctoUtils\.getDomain\(\)\)\)',
+               'Uri.parse("https://github.com/YazdanInfo/OctoSplus")', 1),
+              (r'Uri\.parse\(String\.format\("https://translations\.%s", OctoUtils\.getDomain\(\)\)\)',
+               'Uri.parse("https://github.com/YazdanInfo/OctoSplus")', 1),
+          ])
+          # Datacenter web button opened OctoGram.me/dcstatus.
+          edit("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/DatacenterHeader.java", [
+              (r"        addView\(buttonTextView, LayoutHelper\.createLinear\(LayoutHelper\.MATCH_PARENT, 48, Gravity\.BOTTOM, 16, 15, 16, 16\)\);",
+               "        buttonTextView.setVisibility(android.view.View.GONE);\n        addView(buttonTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM, 16, 15, 16, 16));", 1),
+          ])
+          edit("TMessagesProj/src/main/res/values/strings_octo.xml", [
+              (r'<string name="DatacenterStatusSection_Desc">.*?</string>',
+               '<string name="DatacenterStatusSection_Desc">Soroush Plus datacenter status in realtime.</string>', 1),
+              (r'<string name="DatacenterStatusDesc">.*?</string>',
+               '<string name="DatacenterStatusDesc">Soroush Plus datacenter status in realtime.</string>', 1),
+          ])
+          # Registration date table is Telegram ID ages, fake on SPlus.
+          edit_exact("TMessagesProj/src/main/java/it/octogram/android/utils/RegistrationDateController.java", [
+              (r"    public static String getRegistrationDate\(long id\) \{\n",
+               "    public static String getRegistrationDate(long id) {\n        if (true) {\n            return \"Unknown\";\n        }\n"),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java", [
+              (r"if \(OctoConfig\.INSTANCE\.registrationDateInProfiles\.getValue\(\) && !isChat\(\)\)\n                    registrationDataRow = rowCount\+\+;",
+               "if (false)\n                    registrationDataRow = rowCount++;", 1),
+              (r"if \(OctoConfig\.INSTANCE\.registrationDateInProfiles\.getValue\(\) && !isChat\(\)\)\{\n                    registrationDataRow = rowCount\+\+;",
+               "if (false) {\n                    registrationDataRow = rowCount++;", 1),
+              (r"                    if \(!usernameObj\.editable\) \{",
+               "                    if (false) {", 1),
+              (r"                        if \(currentChat == null \|\| !currentChat\.noforwards\) \{",
+               "                        if (true) {", 1),
+          ])
+          # Dead settings rows: Passport, payments clear, secret chat
+          # settings, call data saver. Hide rows, central gate backs up.
+          edit("TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java", [
+              (r"        if \(getUserConfig\(\)\.hasSecureData\) \{\n            passportRow = rowCount\+\+;",
+               "        if (false) {\n            passportRow = rowCount++;", 1),
+              (r"        paymentsClearRow = rowCount\+\+;",
+               "        paymentsClearRow = -1;", 1),
+              (r"        secretSectionRow = rowCount\+\+;\n        secretMapRow = rowCount\+\+;\n        secretWebpageRow = rowCount\+\+;\n        secretDetailRow = rowCount\+\+;",
+               "        secretSectionRow = -1;\n        secretMapRow = -1;\n        secretWebpageRow = -1;\n        secretDetailRow = -1;", 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/DataSettingsActivity.java", [
+              (r"        callsSectionRow = rowCount\+\+;\n        useLessDataForCallsRow = rowCount\+\+;",
+               "        callsSectionRow = -1;\n        useLessDataForCallsRow = -1;", 1),
+              (r"        callsSection2Row = rowCount\+\+;",
+               "        callsSection2Row = -1;", 1),
+          ])
+          # MTProxy hidden, SOCKS5 stays. Force type 0 everywhere.
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ProxySettingsActivity.java", [
+              (r"        for \(int a = 0; a < 2; a\+\+\) \{",
+               "        for (int a = 0; a < 1; a++) {", 1),
+              (r"        setProxyType\(TextUtils\.isEmpty\(currentProxyInfo\.secret\) \? 0 : 1, false\);",
+               "        setProxyType(0, false);", 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ProxySettingsActivity.java", [
+              (r"    private void setProxyType\(int type, boolean animated, Runnable onTransitionEnd\) \{\n",
+               "    private void setProxyType(int type, boolean animated, Runnable onTransitionEnd) {\n        type = 0;\n"),
+          ])
+          # Stickers bot is a Telegram bot, honest message instead.
+          edit("TMessagesProj/src/main/java/org/telegram/ui/StickersActivity.java", [
+              (r'MessagesController\.getInstance\(currentAccount\)\.openByUserName\("stickers", StickersActivity\.this, 3\);',
+               'BulletinFactory.of(StickersActivity.this).createSimpleBulletin(R.raw.error, "The stickers bot is not available on Soroush Plus.").show();', 1),
+          ])
+          edit("TMessagesProj/src/main/java/it/octogram/android/OctoConfig.java", [
+              (r'newConfigProperty\("drawer_calls", true\)', 'newConfigProperty("drawer_calls", false)', 1),
+              (r'newConfigProperty\("drawer_peopleNearby", true\)', 'newConfigProperty("drawer_peopleNearby", false)', 1),
+              (r'newConfigProperty\("drawer_telegramFeatures", true\)', 'newConfigProperty("drawer_telegramFeatures", false)', 1),
+              (r'newConfigProperty\("autoCheckUpdateStatus", true\)', 'newConfigProperty("autoCheckUpdateStatus", false)', 1),
+          ])
+          # Premium purchase sheet everywhere: honest Pro message,
+          # button only dismisses, never buyPremium or Play Store.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumFeatureBottomSheet.java", [
+              (r"        premiumButtonView\.buttonLayout\.setOnClickListener\(v -> \{.*?        \}\);\n        premiumButtonView\.overlayTextView\.setOnClickListener",
+               "        premiumButtonView.buttonLayout.setOnClickListener(v -> {\n            android.widget.Toast.makeText(getContext(), \"This needs Soroush Plus Pro. Pro purchase is not available in OctoSplus yet.\", android.widget.Toast.LENGTH_LONG).show();\n            dismiss();\n        });\n        premiumButtonView.overlayTextView.setOnClickListener"),
+              (r"    private void setButtonText\(\) \{.*?\n    \}\n\n    @Override\n    public void show\(\)",
+               "    private void setButtonText() {\n        premiumButtonView.buttonTextView.setText(\"Soroush Plus Pro\");\n    }\n\n    @Override\n    public void show()"),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumNotAvailableBottomSheet.java", [
+              (r"        buttonTextView\.setText\(LocaleController\.getString\(R\.string\.InstallOfficialApp\)\);",
+               "        buttonTextView.setText(LocaleController.getString(R.string.OK));", 1),
+              (r'                v\.getContext\(\)\.startActivity\(new Intent\(Intent\.ACTION_VIEW, Uri\.parse\("https://play\.google\.com/store/apps/details\?id=org\.telegram\.messenger"\)\)\);',
+               '                dismiss();', 1),
+              (r"        title\.setText\(AndroidUtilities\.replaceTags\(LocaleController\.getString\(R\.string\.SubscribeToPremiumOfficialAppNeeded\)\)\);",
+               "        title.setText(\"Soroush Plus Pro\");", 1),
+              (r"        description\.setText\(AndroidUtilities\.replaceTags\(LocaleController\.getString\(R\.string\.SubscribeToPremiumOfficialAppNeededDescription\)\)\);",
+               "        description.setText(\"This needs Soroush Plus Pro. Pro purchase is not available in OctoSplus yet.\");", 1),
+          ])
+          # DoH fallback: Google, Mozilla and Firebase DNS cannot
+          # resolve here and only spam and delay connects. Static
+          # SPlus DC addresses make it unnecessary.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java", [
+              (r"    public static void onRequestNewServerIpAndPort\(final int second, final int currentAccount\) \{\n",
+               "    public static void onRequestNewServerIpAndPort(final int second, final int currentAccount) {\n        if (true) {\n            return;\n        }\n"),
+          ])
+          # Boosts status fetch x60 in logs, boosts are hidden.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/ChannelBoostsController.java", [
+              (r"    public void getBoostsStats\(long dialogId, Consumer<TL_stories\.TL_premium_boostsStatus> consumer\) \{\n",
+               "    public void getBoostsStats(long dialogId, Consumer<TL_stories.TL_premium_boostsStatus> consumer) {\n        consumer.accept(null);\n        if (true) {\n            return;\n        }\n"),
+          ])
+          # Forward: remove remaining direct noforwards reads in
+          # ChatActivity so the attempt goes out. Assignments stay.
+          # No copy fallback. Server may still reject, that is honest.
+          chat_path = root / "TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java"
+          chat_text = chat_path.read_text(encoding="utf-8", errors="ignore")
+          chat_text, chat_n = re.subn(r"\b\w+(?:\.\w+)*\.noforwards\b(?!\s*=(?!=))", "false", chat_text)
+          print("ChatActivity direct noforwards reads removed", chat_n)
+          chat_path.write_text(chat_text, encoding="utf-8")
+          # Profile colors: snapshot before optimistic apply, roll
+          # back and show the server error if updateColor rejects.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java", [
+              (r"            final TLRPC\.User me = getUserConfig\(\)\.getCurrentUser\(\);\n            if \(me\.color == null\) \{",
+               "            final TLRPC.User me = getUserConfig().getCurrentUser();\n"
+               "            final int octoOldFlags2 = me.flags2;\n"
+               "            final TLRPC.TL_peerColor octoOldColor = me.color;\n"
+               "            final int octoOldColorFlags = me.color != null ? me.color.flags : 0;\n"
+               "            final int octoOldColorValue = me.color != null ? me.color.color : 0;\n"
+               "            final long octoOldColorEmoji = me.color != null ? me.color.background_emoji_id : 0;\n"
+               "            final TLRPC.TL_peerColor octoOldProfileColor = me.profile_color;\n"
+               "            final int octoOldProfileFlags = me.profile_color != null ? me.profile_color.flags : 0;\n"
+               "            final int octoOldProfileValue = me.profile_color != null ? me.profile_color.color : 0;\n"
+               "            final long octoOldProfileEmoji = me.profile_color != null ? me.profile_color.background_emoji_id : 0;\n"
+               "            final java.util.function.Consumer<TLRPC.TL_error> octoRollback = error -> AndroidUtilities.runOnUIThread(() -> {\n"
+               "                me.flags2 = octoOldFlags2;\n"
+               "                me.color = octoOldColor;\n"
+               "                if (me.color != null) {\n"
+               "                    me.color.flags = octoOldColorFlags;\n"
+               "                    me.color.color = octoOldColorValue;\n"
+               "                    me.color.background_emoji_id = octoOldColorEmoji;\n"
+               "                }\n"
+               "                me.profile_color = octoOldProfileColor;\n"
+               "                if (me.profile_color != null) {\n"
+               "                    me.profile_color.flags = octoOldProfileFlags;\n"
+               "                    me.profile_color.color = octoOldProfileValue;\n"
+               "                    me.profile_color.background_emoji_id = octoOldProfileEmoji;\n"
+               "                }\n"
+               "                getMessagesController().putUser(me, false);\n"
+               "                getUserConfig().saveConfig(true);\n"
+               "                getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS);\n"
+               "                String octoMsg = error != null && \"PREMIUM_ACCOUNT_REQUIRED\".equals(error.text) ? \"Name and profile colors need Soroush Plus Pro on this account.\" : \"Color change failed\" + (error != null && error.text != null ? \": \" + error.text : \"\");\n"
+               "                if (getContext() != null) {\n"
+               "                    android.widget.Toast.makeText(getContext(), octoMsg, android.widget.Toast.LENGTH_LONG).show();\n"
+               "                }\n"
+               "            });\n"
+               "            if (me.color == null) {"),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java", [
+              (r"                getConnectionsManager\(\)\.sendRequest\(req, null\);\n            \}\n            if \(profilePage\.selectedColor",
+               "                getConnectionsManager().sendRequest(req, (response, error) -> {\n                    if (error != null) {\n                        octoRollback.accept(error);\n                    }\n                });\n            }\n            if (profilePage.selectedColor", 1),
+              (r"                getConnectionsManager\(\)\.sendRequest\(req, null\);\n            \}\n            getMessagesController\(\)\.putUser\(me, false\);",
+               "                getConnectionsManager().sendRequest(req, (response, error) -> {\n                    if (error != null) {\n                        octoRollback.accept(error);\n                    }\n                });\n            }\n            getMessagesController().putUser(me, false);", 1),
+          ])
+          # .asptheme is the SPlus theme extension, same key=value
+          # format as .attheme. Handle it everywhere .attheme is.
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java", [
+              (r'        if \(pathString\.endsWith\("\.attheme"\)\) \{',
+               '        if (pathString.endsWith(".attheme") || pathString.endsWith(".asptheme")) {', 1),
+              (r'            if \(parentFragment != null && f\.getName\(\)\.toLowerCase\(\)\.endsWith\("attheme"\)\) \{',
+               '            if (parentFragment != null && (f.getName().toLowerCase().endsWith("attheme") || f.getName().toLowerCase().endsWith("asptheme"))) {', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java", [
+              (r'            if \(!themeName\.toLowerCase\(\)\.endsWith\("\.attheme"\)\) \{',
+               '            if (!themeName.toLowerCase().endsWith(".attheme") && !themeName.toLowerCase().endsWith(".asptheme")) {', 1),
+              (r'        if \(text\.toLowerCase\(\)\.endsWith\("\.attheme"\)\) \{',
+               '        if (text.toLowerCase().endsWith(".attheme") || text.toLowerCase().endsWith(".asptheme")) {', 2),
+              (r'https://attheme\.org\?slug=', 'https://asptheme.org?slug=', 3),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ThemePreviewActivity.java", [
+              (r'                int index = name\.lastIndexOf\("\.attheme"\);',
+               '                int index = name.lastIndexOf(".attheme");\n                if (index < 0) {\n                    index = name.lastIndexOf(".asptheme");\n                }', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java", [
+              (r'                    if \(!name\.endsWith\("\.attheme"\)\) \{',
+               '                    if (!name.endsWith(".attheme") && !name.endsWith(".asptheme")) {', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java", [
+              (r'            if \(originalPath\.endsWith\("attheme"\)\) \{',
+               '            if (originalPath.endsWith("attheme") || originalPath.endsWith("asptheme")) {', 1),
           ])
 
           # Native code only for the ABI we ship, no x86 or 32-bit build risk.
@@ -2194,6 +2395,41 @@ jobs:
           grep -q "req.from_peer = getMessagesController().getInputPeer(msgObj.getDialogId())" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
           ! grep -q "req.quick_reply_shortcut_id" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
           grep -q "dialogsEndReached = true;" TMessagesProj/src/main/java/org/telegram/messenger/SavedMessagesController.java
+
+          grep -q "callback.onNoUpdate" TMessagesProj/src/main/java/it/octogram/android/utils/UpdatesManager.java
+          grep -q "YazdanInfo/OctoSplus/releases" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoUpdatesUI.java
+          ! grep -q "OctoGramApp" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoUpdatesUI.java
+          ! grep -q "raw.githubusercontent.com/OctoGramApp" TMessagesProj/src/main/java/it/octogram/android/utils/LanguageController.java || grep -q "loadRemoteLanguageFromCache" TMessagesProj/src/main/java/it/octogram/android/utils/LanguageController.java
+          grep -q "YazdanInfo/OctoSplus/issues/new" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/CrashesActivity.java
+          ! grep -q "translations.%s" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoMainSettingsUI.java
+          grep -q "buttonTextView.setVisibility(android.view.View.GONE)" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/DatacenterHeader.java
+          grep -q "Soroush Plus datacenter status" TMessagesProj/src/main/res/values/strings_octo.xml
+          grep -q "paymentsClearRow = -1" TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
+          grep -q "secretSectionRow = -1" TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
+          grep -q "useLessDataForCallsRow = -1" TMessagesProj/src/main/java/org/telegram/ui/DataSettingsActivity.java
+          grep -q "for (int a = 0; a < 1; a++)" TMessagesProj/src/main/java/org/telegram/ui/ProxySettingsActivity.java
+          grep -q "stickers bot is not available" TMessagesProj/src/main/java/org/telegram/ui/StickersActivity.java
+          grep -q "drawer_calls\", false" TMessagesProj/src/main/java/it/octogram/android/OctoConfig.java
+          ! grep -q "buyPremium" TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumFeatureBottomSheet.java
+          ! grep -q "play.google.com" TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumNotAvailableBottomSheet.java
+          grep -q "QuickRepliesSettingsActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+          grep -q "Not available on Soroush Plus" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+          grep -q "consumer.accept(null)" TMessagesProj/src/main/java/org/telegram/messenger/ChannelBoostsController.java
+          grep -q "octoRollback" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+          grep -q "PREMIUM_ACCOUNT_REQUIRED" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+          ! grep -q "button.setText(buttonUnlocked" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+          grep -q "asptheme" TMessagesProj/src/main/AndroidManifest.xml
+          grep -q "asptheme" TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q "asptheme" TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+          grep -q "asptheme.org" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+          ! grep -q "attheme.org" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+          python3 - <<'PYNOFWD'
+          import pathlib, re, sys
+          t = pathlib.Path("TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java").read_text(encoding="utf-8", errors="ignore")
+          reads = re.findall(r"\b\w+(?:\.\w+)*\.noforwards\b(?!\s*=(?!=))", t)
+          print("ChatActivity remaining noforwards reads", len(reads))
+          sys.exit(1 if reads else 0)
+          PYNOFWD
 
           python3 - <<'PYBRAND'
           import pathlib, re, sys
