@@ -2121,6 +2121,24 @@ jobs:
               (r'newConfigProperty\("drawer_telegramFeatures", true\)', 'newConfigProperty("drawer_telegramFeatures", false)', 1),
               (r'newConfigProperty\("autoCheckUpdateStatus", true\)', 'newConfigProperty("autoCheckUpdateStatus", false)', 1),
           ])
+          # People Nearby deleted from UI by Yazdan order.
+          # Class and central gate stay as backstop.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Adapters/DrawerLayoutAdapter.java", [
+              (r"        if \(OctoConfig\.INSTANCE\.drawerPeopleNearby\.getValue\(\)\) \{\n            if \(hasGps\) \{\n                items\.add\(new Item\(12, LocaleController\.getString\(\"PeopleNearby\", R\.string\.PeopleNearby\), peopleNearbyIcon\)\);\n            \}\n        \}\n",
+               ""),
+          ])
+          edit_exact("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/DrawerElementsSettingsUI.java", [
+              (r"                    category\.row\(new CheckboxRow\.CheckboxRowBuilder\(\)\n                            \.preferenceValue\(OctoConfig\.INSTANCE\.drawerPeopleNearby\)\n                            \.title\(LocaleController\.getString\(R\.string\.PeopleNearby\)\)\n                            \.postNotificationName\(NotificationCenter\.reloadInterface\)\n                            \.build\(\)\);\n",
+               ""),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ContactsActivity.java", [
+              (r"            hasGps = ApplicationLoader\.applicationContext\.getPackageManager\(\)\.hasSystemFeature\(PackageManager\.FEATURE_LOCATION_GPS\);",
+               "            hasGps = false;", 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
+              (r"                \} else if \(id == 12\) \{.*?                \} else if \(id == 13\) \{",
+               "                } else if (id == 13) {"),
+          ])
           # Premium purchase sheet everywhere: honest Pro message,
           # button only dismisses, never buyPremium or Play Store.
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumFeatureBottomSheet.java", [
@@ -2331,6 +2349,10 @@ jobs:
           for cls in PremiumPreviewFragment StarsIntroActivity PeopleNearbyActivity PaymentFormActivity PassportActivity BoostsActivity CallLogActivity ContactsActivity; do
             grep -R -q "class $cls" TMessagesProj/src/main/java || { echo "blocked fragment class missing, renamed upstream: $cls"; exit 1; }
           done
+          ! grep -q "drawerPeopleNearby" TMessagesProj/src/main/java/org/telegram/ui/Adapters/DrawerLayoutAdapter.java
+          ! grep -q "drawerPeopleNearby" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/DrawerElementsSettingsUI.java
+          ! grep -q "PeopleNearbyActivity" TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q "hasGps = false;" TMessagesProj/src/main/java/org/telegram/ui/ContactsActivity.java
           grep -q "public static final int LAYER = 182;" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -qx "APP_PACKAGE=io.github.yazdaninfo.octosplus" gradle.properties
           grep -q "public static int APP_ID = 1030400;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
