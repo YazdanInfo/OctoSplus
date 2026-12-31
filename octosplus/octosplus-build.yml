@@ -181,6 +181,7 @@ jobs:
       - name: Compile arm64 debug APK
         if: inputs.mode == 'build'
         run: |
+          set -o pipefail
           chmod +x gradlew
           ./gradlew :TMessagesProj_App:assembleDebug --stacktrace 2>&1 | tee build.log
           find TMessagesProj_App/build/outputs/apk -name "*.apk" -exec ls -lh {} \;
