@@ -462,6 +462,353 @@ jobs:
               (r"if \(\(flags & 131072\) != 0\) \{\s+quick_reply_shortcut\.serializeToStream\(stream\);\s+\}",
                ""),
           ])
+          # Conference calls: SPlus custom conference namespace,
+          # constructors from spluslib 3.0.1 generated TL. Join
+          # returns Updates with updateConferenceCallConnection
+          # carrying LiveKit url and token. See octosplus/CALLS.md.
+          insert_after_class("public static class TL_inputGroupCall extends TLObject {", '''
+              public static class TL_inputConferenceCall extends TLObject {
+                  public static final int constructor = 0xb2264016;
+                  public long id;
+                  public long access_hash;
+                  public static TL_inputConferenceCall TLdeserialize(AbstractSerializedData stream, int constructor, boolean exception) {
+                      if (TL_inputConferenceCall.constructor != constructor) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("can't parse magic %x in TL_inputConferenceCall", constructor));
+                          } else {
+                              return null;
+                          }
+                      }
+                      TL_inputConferenceCall result = new TL_inputConferenceCall();
+                      result.readParams(stream, exception);
+                      return result;
+                  }
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      id = stream.readInt64(exception);
+                      access_hash = stream.readInt64(exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeInt64(id);
+                      stream.writeInt64(access_hash);
+                  }
+              }
+
+              public static class TL_conferenceParticipant extends TLObject {
+                  public static final int constructor = 0x814ba431;
+                  public Peer peer;
+                  public String id;
+                  public static TL_conferenceParticipant TLdeserialize(AbstractSerializedData stream, int constructor, boolean exception) {
+                      if (TL_conferenceParticipant.constructor != constructor) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("can't parse magic %x in TL_conferenceParticipant", constructor));
+                          } else {
+                              return null;
+                          }
+                      }
+                      TL_conferenceParticipant result = new TL_conferenceParticipant();
+                      result.readParams(stream, exception);
+                      return result;
+                  }
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      peer = Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                      id = stream.readString(exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      peer.serializeToStream(stream);
+                      stream.writeString(id);
+                  }
+              }
+
+              public static class TL_conferenceCall extends TLObject {
+                  public static final int constructor = 0xf36441d5;
+                  public int flags;
+                  public long id;
+                  public long access_hash;
+                  public int seq;
+                  public int start_time;
+                  public String version;
+                  public String name;
+                  public String slug;
+                  public Peer owner;
+                  public static TL_conferenceCall TLdeserialize(AbstractSerializedData stream, int constructor, boolean exception) {
+                      if (TL_conferenceCall.constructor != constructor) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("can't parse magic %x in TL_conferenceCall", constructor));
+                          } else {
+                              return null;
+                          }
+                      }
+                      TL_conferenceCall result = new TL_conferenceCall();
+                      result.readParams(stream, exception);
+                      return result;
+                  }
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      flags = stream.readInt32(exception);
+                      id = stream.readInt64(exception);
+                      access_hash = stream.readInt64(exception);
+                      seq = stream.readInt32(exception);
+                      start_time = stream.readInt32(exception);
+                      version = stream.readString(exception);
+                      if ((flags & 1) != 0) {
+                          name = stream.readString(exception);
+                      }
+                      slug = stream.readString(exception);
+                      owner = Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      flags = name != null ? (flags | 1) : (flags &~ 1);
+                      stream.writeInt32(flags);
+                      stream.writeInt64(id);
+                      stream.writeInt64(access_hash);
+                      stream.writeInt32(seq);
+                      stream.writeInt32(start_time);
+                      stream.writeString(version);
+                      if ((flags & 1) != 0) {
+                          stream.writeString(name);
+                      }
+                      stream.writeString(slug);
+                      owner.serializeToStream(stream);
+                  }
+              }
+
+              public static class TL_conference_ConferenceCall extends TLObject {
+                  public static final int constructor = 0x278e3ae9;
+                  public TL_conferenceCall conference;
+                  public ArrayList<TL_conferenceParticipant> participants = new ArrayList<>();
+                  public String participants_next_offset;
+                  public ArrayList<Chat> chats = new ArrayList<>();
+                  public ArrayList<User> users = new ArrayList<>();
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      conference = TL_conferenceCall.TLdeserialize(stream, stream.readInt32(exception), exception);
+                      int magic = stream.readInt32(exception);
+                      if (magic != 0x1cb5c415) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("wrong Vector magic, got %x", magic));
+                          }
+                          return;
+                      }
+                      int count = stream.readInt32(exception);
+                      for (int a = 0; a < count; a++) {
+                          TL_conferenceParticipant object = TL_conferenceParticipant.TLdeserialize(stream, stream.readInt32(exception), exception);
+                          if (object == null) {
+                              return;
+                          }
+                          participants.add(object);
+                      }
+                      participants_next_offset = stream.readString(exception);
+                      magic = stream.readInt32(exception);
+                      if (magic != 0x1cb5c415) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("wrong Vector magic, got %x", magic));
+                          }
+                          return;
+                      }
+                      count = stream.readInt32(exception);
+                      for (int a = 0; a < count; a++) {
+                          Chat object = Chat.TLdeserialize(stream, stream.readInt32(exception), exception);
+                          if (object == null) {
+                              return;
+                          }
+                          chats.add(object);
+                      }
+                      magic = stream.readInt32(exception);
+                      if (magic != 0x1cb5c415) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("wrong Vector magic, got %x", magic));
+                          }
+                          return;
+                      }
+                      count = stream.readInt32(exception);
+                      for (int a = 0; a < count; a++) {
+                          User object = User.TLdeserialize(stream, stream.readInt32(exception), exception);
+                          if (object == null) {
+                              return;
+                          }
+                          users.add(object);
+                      }
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      conference.serializeToStream(stream);
+                      stream.writeInt32(0x1cb5c415);
+                      stream.writeInt32(participants.size());
+                      for (int a = 0; a < participants.size(); a++) {
+                          participants.get(a).serializeToStream(stream);
+                      }
+                      stream.writeString(participants_next_offset);
+                      stream.writeInt32(0x1cb5c415);
+                      stream.writeInt32(chats.size());
+                      for (int a = 0; a < chats.size(); a++) {
+                          chats.get(a).serializeToStream(stream);
+                      }
+                      stream.writeInt32(0x1cb5c415);
+                      stream.writeInt32(users.size());
+                      for (int a = 0; a < users.size(); a++) {
+                          users.get(a).serializeToStream(stream);
+                      }
+                  }
+              }
+
+              public static class TL_conferenceCreated extends TLObject {
+                  public static final int constructor = 0x4c403063;
+                  public String slug;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      slug = stream.readString(exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeString(slug);
+                  }
+              }
+
+              public static class TL_conference_createConferenceCall extends TLObject {
+                  public static final int constructor = 0x350ba3bd;
+                  public int flags;
+                  public String version;
+                  public long random_id;
+                  public String name;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      flags = stream.readInt32(exception);
+                      version = stream.readString(exception);
+                      random_id = stream.readInt64(exception);
+                      if ((flags & 1) != 0) {
+                          name = stream.readString(exception);
+                      }
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      flags = name != null ? (flags | 1) : (flags &~ 1);
+                      stream.writeInt32(flags);
+                      stream.writeString(version);
+                      stream.writeInt64(random_id);
+                      if ((flags & 1) != 0) {
+                          stream.writeString(name);
+                      }
+                  }
+              }
+
+              public static class TL_conference_resolveConferenceCall extends TLObject {
+                  public static final int constructor = 0x3af930b4;
+                  public String slug;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      slug = stream.readString(exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeString(slug);
+                  }
+              }
+
+              public static class TL_conference_joinConferenceCall extends TLObject {
+                  public static final int constructor = 0x2b04c211;
+                  public String version;
+                  public TL_inputConferenceCall conference;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      version = stream.readString(exception);
+                      conference = TL_inputConferenceCall.TLdeserialize(stream, stream.readInt32(exception), exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeString(version);
+                      conference.serializeToStream(stream);
+                  }
+              }
+
+              public static class TL_conference_leaveConferenceCall extends TLObject {
+                  public static final int constructor = 0xe5f83a5e;
+                  public TL_inputConferenceCall conference;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      conference = TL_inputConferenceCall.TLdeserialize(stream, stream.readInt32(exception), exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      conference.serializeToStream(stream);
+                  }
+              }
+
+              public static class TL_conference_discardConferenceCall extends TLObject {
+                  public static final int constructor = 0x51620842;
+                  public TL_inputConferenceCall conference;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      conference = TL_inputConferenceCall.TLdeserialize(stream, stream.readInt32(exception), exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      conference.serializeToStream(stream);
+                  }
+              }
+          ''')
+          insert_after_class("public static class TL_updateGroupCallConnection extends Update {", '''
+              public static class TL_updateConferenceCall extends Update {
+                  public static final int constructor = 0xa7ff4ab2;
+                  public TL_conferenceCall conference;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      conference = TL_conferenceCall.TLdeserialize(stream, stream.readInt32(exception), exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      conference.serializeToStream(stream);
+                  }
+              }
+
+              public static class TL_updateConferenceCallConnection extends Update {
+                  public static final int constructor = 0x9addabd6;
+                  public String url;
+                  public String token;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      url = stream.readString(exception);
+                      token = stream.readString(exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      stream.writeString(url);
+                      stream.writeString(token);
+                  }
+              }
+
+              public static class TL_updateConferenceCallParticipant extends Update {
+                  public static final int constructor = 0x925fec07;
+                  public TL_inputConferenceCall conference;
+                  public ArrayList<TL_conferenceParticipant> participants = new ArrayList<>();
+                  public int seq;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      conference = TL_inputConferenceCall.TLdeserialize(stream, stream.readInt32(exception), exception);
+                      int magic = stream.readInt32(exception);
+                      if (magic != 0x1cb5c415) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("wrong Vector magic, got %x", magic));
+                          }
+                          return;
+                      }
+                      int count = stream.readInt32(exception);
+                      for (int a = 0; a < count; a++) {
+                          TL_conferenceParticipant object = TL_conferenceParticipant.TLdeserialize(stream, stream.readInt32(exception), exception);
+                          if (object == null) {
+                              return;
+                          }
+                          participants.add(object);
+                      }
+                      seq = stream.readInt32(exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      conference.serializeToStream(stream);
+                      stream.writeInt32(0x1cb5c415);
+                      stream.writeInt32(participants.size());
+                      for (int a = 0; a < participants.size(); a++) {
+                          participants.get(a).serializeToStream(stream);
+                      }
+                      stream.writeInt32(seq);
+                  }
+              }
+          ''')
+          edit_class("public static abstract class Update extends TLObject {", [
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n                case TL_updateConferenceCall.constructor:\n                    result = new TL_updateConferenceCall();\n                    break;\n                case TL_updateConferenceCallConnection.constructor:\n                    result = new TL_updateConferenceCallConnection();\n                    break;\n                case TL_updateConferenceCallParticipant.constructor:\n                    result = new TL_updateConferenceCallParticipant();\n                    break;"),
+          ])
           # getDifference: SPlus wire order flags, pts, pts_limit flag2,
           # pts_total_limit flag1, date, qts, qts_limit flag4.
           edit_class("public static class TL_updates_getDifference extends TLObject {", [
@@ -1739,9 +2086,9 @@ jobs:
               (r'otherItem\.setSubItemShown\(start_secret_chat, !getMessagesController\(\)\.isUserPremiumBlocked\(userId\)\);', 'otherItem.setSubItemShown(start_secret_chat, false);', 3),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java", [
-              (r'\tpublic static long lastCallTime = 0;', '\tpublic static long lastCallTime = 0;\n\n\tprivate static void showSplusCallDialog(Activity activity) {\n\t\tif (activity == null) {\n\t\t\treturn;\n\t\t}\n\t\tnew AlertDialog.Builder(activity)\n\t\t\t\t.setTitle("OctoSplus calls")\n\t\t\t\t.setMessage("Soroush Plus calls use LiveKit. Native OctoSplus calls are not in this build yet. Use SPlus web for this call.")\n\t\t\t\t.setPositiveButton("Open SPlus web", (dialog, which) -> activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://web.splus.ir/"))))\n\t\t\t\t.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)\n\t\t\t\t.show();\n\t}', 1),
-              (r'public static void startCall\(TLRPC\.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC\.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed\) \{', 'public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity);\n\t\t\treturn;\n\t\t}', 1),
-              (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{', 'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity);\n\t\t\treturn;\n\t\t}', 1),
+              (r'\tpublic static long lastCallTime = 0;', '\tpublic static long lastCallTime = 0;\n\n\tprivate static void showSplusCallDialog(Activity activity, AccountInstance accountInstance, long dialogId, String title) {\n\t\tif (activity == null || accountInstance == null) {\n\t\t\treturn;\n\t\t}\n\t\tnew AlertDialog.Builder(activity)\n\t\t\t\t.setTitle("Soroush Plus call")\n\t\t\t\t.setMessage("Native OctoSplus calls are not in this build yet. Start a Soroush Plus conference instead: a meet link is created, sent to this chat, and opened so you can join. The other side taps the link to join.")\n\t\t\t\t.setPositiveButton("Start call", (dialog, which) -> startSplusConferenceCall(activity, accountInstance, dialogId, title))\n\t\t\t\t.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)\n\t\t\t\t.show();\n\t}\n\n\tprivate static void startSplusConferenceCall(Activity activity, AccountInstance accountInstance, long dialogId, String title) {\n\t\tTLRPC.TL_conference_createConferenceCall req = new TLRPC.TL_conference_createConferenceCall();\n\t\treq.version = "1.0.0";\n\t\treq.random_id = new java.util.Random().nextLong();\n\t\treq.name = title;\n\t\tConnectionsManager.getInstance(accountInstance.getCurrentAccount()).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {\n\t\t\tif (error != null || !(response instanceof TLRPC.TL_conferenceCreated)) {\n\t\t\t\tToast.makeText(activity, error != null ? error.text : "Could not create Soroush Plus call", Toast.LENGTH_LONG).show();\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tString meetLink = "https://splus.ir/meet/" + ((TLRPC.TL_conferenceCreated) response).slug;\n\t\t\tif (dialogId != 0) {\n\t\t\t\tSendMessagesHelper.getInstance(accountInstance.getCurrentAccount()).sendMessage(SendMessagesHelper.SendMessageParams.of("Soroush Plus call: " + meetLink, dialogId));\n\t\t\t}\n\t\t\tIntent view = new Intent(Intent.ACTION_VIEW, Uri.parse(meetLink));\n\t\t\tactivity.startActivity(Intent.createChooser(view, "Join Soroush Plus call"));\n\t\t}));\n\t}', 1),
+              (r'public static void startCall\(TLRPC\.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC\.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed\) \{', 'public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity, accountInstance, user != null ? user.id : 0, user != null ? user.first_name : null);\n\t\t\treturn;\n\t\t}', 1),
+              (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{', 'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity, accountInstance, chat != null ? -chat.id : 0, chat != null ? chat.title : null);\n\t\t\treturn;\n\t\t}', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
               (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.Toast.makeText(fragment.getContext(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
@@ -2397,6 +2744,11 @@ jobs:
           grep -q '"keepAliveService", true' TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
           ! grep -q "BillingController.getInstance().startConnection" TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
           grep -q "showSplusCallDialog" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          grep -q "startSplusConferenceCall" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          grep -q "splus.ir/meet/" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          for ctor in 0x350ba3bd 0x3af930b4 0x2b04c211 0xe5f83a5e 0x51620842 0x4c403063 0xf36441d5 0x278e3ae9 0xb2264016 0x814ba431 0xa7ff4ab2 0x9addabd6 0x925fec07; do
+            grep -q "$ctor" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing conference constructor $ctor"; exit 1; }
+          done
           test "$(grep -c 'setSubItemShown(start_secret_chat, false)' TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java)" = "3"
           grep -q 'octoName.equals("PremiumPreviewFragment")' TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
           grep -q '"SoroushWebviewProxy"' TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java
