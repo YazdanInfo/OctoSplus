@@ -50,13 +50,18 @@ jobs:
           else
             # Auto-find: newest commit whose TLRPC.java says LAYER = 182
             found=""
-            for c in $(git rev-list --all -- TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java | head -300); do
-              if git show "$c:TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java" 2>/dev/null | grep -Eq 'LAYER[[:space:]]*=[[:space:]]*182[[:space:]]*;'; then
+            for c in $(git rev-list HEAD -- TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java); do
+              layer=$(git show "$c:TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java" 2>/dev/null | grep -oE 'LAYER[[:space:]]*=[[:space:]]*[0-9]+' | head -1 | grep -oE '[0-9]+$' || true)
+              echo "$c layer=$layer"
+              if [ "$layer" = "182" ]; then
                 found="$c"; break
+              fi
+              if [ -n "$layer" ] && [ "$layer" -lt 182 ]; then
+                break
               fi
             done
             if [ -z "$found" ]; then
-              echo "No layer-182 commit found in first 300 TLRPC revisions."
+              echo "No layer-182 commit found in HEAD history."
               echo "Pass base_ref manually."
               exit 1
             fi
