@@ -226,7 +226,7 @@ jobs:
                       print("SPlus link/branding sweep in", jf)
           # AAPT rejects a string with several non-positional substitutions.
           # Number them in order, which keeps the same argument order.
-          fmt_re = re.compile(r'%(?:(\d+)\$)?[-#+0]*\d*(?:\.\d+)?[sSdDfFeEgGxXoOcCbB%]')
+          fmt_re = re.compile(r'%(?:(\d+)\$)?[-#+0]*\d*(?:\.\d+)?(?:[tT][a-zA-Z]|[sSdDfFeEgGxXoOcCbBaA%])')
           def positionalize(text):
               specs = [m for m in fmt_re.finditer(text) if not m.group(0).endswith('%')]
               if len(specs) < 2 or all(m.group(1) for m in specs):
@@ -288,6 +288,50 @@ jobs:
           </vector>
           '''))
           print("session icon drawables added")
+          # Upstream has public classes in wrongly-cased filenames, which
+          # only compiles on case-insensitive filesystems. Rename to match.
+          public_type_re = re.compile(r'^public\s+(?:final\s+|abstract\s+|sealed\s+|non-sealed\s+|static\s+)*(?:class|interface|enum|record|@interface)\s+(\w+)', re.M)
+          renamed = 0
+          for jf in list(root.glob("TMessagesProj/src/main/java/**/*.java")):
+              m = public_type_re.search(jf.read_text(encoding="utf-8", errors="ignore"))
+              if m and jf.stem != m.group(1):
+                  target = jf.with_name(m.group(1) + ".java")
+                  if target.exists():
+                      sys.exit(f"FAILED cannot rename {jf} to {target}, target exists")
+                  jf.rename(target)
+                  renamed += 1
+                  print("renamed java file to match public class", jf.name, "->", target.name)
+          print("java files renamed total", renamed)
+          # Any other drawable referenced in code but missing from res gets a
+          # placeholder vector, so one missing asset cannot kill the build.
+          existing_drawables = set()
+          for pattern in ["TMessagesProj/src/main/res/drawable*/*", "TMessagesProj/src/main/res/mipmap*/*"]:
+              for df in root.glob(pattern):
+                  existing_drawables.add(df.name.split(".")[0])
+          for vf in root.glob("TMessagesProj/src/main/res/values*/*.xml"):
+              vt = vf.read_text(encoding="utf-8", errors="ignore")
+              existing_drawables.update(re.findall(r'<item\s+type="drawable"\s+name="(\w+)"', vt))
+          referenced = set()
+          for pattern in ["TMessagesProj/src/main/java/**/*.java", "TMessagesProj/src/main/java/**/*.kt"]:
+              for cf in root.glob(pattern):
+                  referenced.update(re.findall(r'(?<!android\.)(?<!\w)R\.drawable\.(\w+)', cf.read_text(encoding="utf-8", errors="ignore")))
+          placeholder = ('<?xml version="1.0" encoding="utf-8"?>\n'
+              '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+              '    android:width="24dp" android:height="24dp"\n'
+              '    android:viewportWidth="24" android:viewportHeight="24">\n'
+              '    <path android:fillColor="#FF000000"\n'
+              '        android:pathData="M12,2a10,10 0,1 0,0.001 0z"/>\n'
+              '</vector>\n')
+          created = 0
+          library_prefixes = ("abc_", "design_", "material_", "exo_", "androidx_", "com_google_", "firebase_", "google_", "play_", "cast_", "media3_", "common_google_", "gcm_", "fcm_")
+          for name in sorted(referenced - existing_drawables):
+              if name.startswith(library_prefixes):
+                  print("missing drawable left to library resources", name)
+                  continue
+              (drawable_dir / (name + ".xml")).write_text(placeholder)
+              created += 1
+              print("placeholder drawable created for missing reference", name)
+          print("placeholder drawables created total", created)
           # Feature parity: supported SPlus features stay on, Telegram-only
           # services stay off, notifications use the persistent connection.
           edit("TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java", [
