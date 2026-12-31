@@ -1944,6 +1944,7 @@ jobs:
 
       - name: Verify patches
         run: |
+          set -x
           grep -m1 "int LAYER" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -qx '#define PFS_ENABLED 0' TMessagesProj/jni/tgnet/Defines.h
           grep -q 'defaultPorts = new int32_t\[4\] {-1, -1, -1, -1}' TMessagesProj/jni/tgnet/Datacenter.h
