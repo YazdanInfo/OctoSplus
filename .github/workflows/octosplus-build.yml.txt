@@ -1,0 +1,1771 @@
+name: Build OctoSplus
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect stops after patching, build compiles the APK
+        type: choice
+        options: [build, inspect]
+        default: build
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Runner specs
+        run: |
+          nproc; free -h; df -h /
+
+      - name: Preserve OctoSplus files, checkout layer-181 base
+        run: |
+          cp -r octosplus /tmp/octosplus-files
+          git checkout -f a21de1c9746b99c30e358c12deee3b551d3cc633
+          git log -1 --oneline
+          grep -m1 "int LAYER" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+
+      - name: Apply all OctoSplus changes
+        run: |
+          python3 - <<'PY'
+          import re, hashlib, base64, pathlib, sys
+          root = pathlib.Path(".")
+          def edit(path, pairs):
+              p = root / path
+              t = p.read_text(encoding="utf-8", errors="ignore")
+              for pat, rep, want in pairs:
+                  t2, n = re.subn(pat, rep, t)
+                  print(path, pat[:60], "replacements", n)
+                  if n < want:
+                      sys.exit(f"FAILED {path}: {pat} matched {n}, wanted {want}")
+                  t = t2
+              p.write_text(t, encoding="utf-8")
+          def edit_exact(path, pairs):
+              p = root / path
+              t = p.read_text(encoding="utf-8")
+              for pat, rep in pairs:
+                  t2, n = re.subn(pat, lambda m, r=rep: r, t, flags=re.S)
+                  print(path, pat[:60], "exact replacements", n)
+                  if n != 1:
+                      sys.exit(f"FAILED exact {path}: {pat} matched {n}, wanted 1")
+                  t = t2
+              p.write_text(t, encoding="utf-8")
+          # Layer: base is 181, SPlus speaks 182, advertise 182
+          edit("TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java", [
+              (r"public static final int LAYER = 181;", "public static final int LAYER = 182;", 1),
+          ])
+          # BuildVars identity
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java", [
+              (r"public static int APP_ID = \d+;", "public static int APP_ID = 1030400;", 1),
+              (r'public static String APP_HASH = "[^"]*";', 'public static String APP_HASH = "6edb16cf88714a4e9a805e928c39c937";', 1),
+              (r"public static boolean USE_CLOUD_STRINGS = true;", "public static boolean USE_CLOUD_STRINGS = false;", 1),
+              (r"public static boolean LOGS_ENABLED = false;", "public static boolean LOGS_ENABLED = true;", 1),
+              (r'LOGS_ENABLED = DEBUG_VERSION \|\| sharedPreferences\.getBoolean\("logsEnabled", DEBUG_VERSION\);', 'LOGS_ENABLED = true;', 1),
+              (r'public static String PLAYSTORE_APP_URL = "[^"]*";', 'public static String PLAYSTORE_APP_URL = "";', 1),
+              (r'public static String HUAWEI_STORE_URL = "[^"]*";', 'public static String HUAWEI_STORE_URL = "";', 1),
+              (r'public static String GOOGLE_AUTH_CLIENT_ID = "[^"]*";', 'public static String GOOGLE_AUTH_CLIENT_ID = "";', 1),
+              (r'"it\.octogram\.android\.beta"', '"io.github.yazdaninfo.octosplus.beta"', 1),
+              (r'"it\.octogram\.android"', '"io.github.yazdaninfo.octosplus"', 1),
+              (r'return isStandaloneApp\(\) \? "[^"]*" : \(DEBUG_VERSION \? "[^"]*" : "[^"]*"\);', 'return "";', 1),
+          ])
+          # Package and version
+          edit("gradle.properties", [
+              (r"APP_PACKAGE=.*", "APP_PACKAGE=io.github.yazdaninfo.octosplus", 1),
+              (r"APP_VERSION_NAME=.*", "APP_VERSION_NAME=0.1.2", 1),
+              (r"APP_VERSION_CODE=.*", "APP_VERSION_CODE=3", 1),
+          ])
+          # App name
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ManageLinksActivity.java", [
+              (r'            \} else if \(invite\.link\.startsWith\("https://t\.me/\+"\)\) \{', '            } else if (invite.link.startsWith("https://splus.ir/joingroup/")) {\n                titleView.setText(invite.link.substring("https://splus.ir/joingroup/".length()));\n            } else if (invite.link.startsWith("https://t.me/+")) {', 1),
+          ])
+          edit("TMessagesProj/src/main/res/values/strings.xml", [
+              (r'<string name="AppName">OctoGram</string>', '<string name="AppName">OctoSplus</string>', 1),
+              (r'<string name="AppNameBeta">OctoGram Beta</string>', '<string name="AppNameBeta">OctoSplus</string>', 1),
+          ])
+          # DC table from live SPlus help.getConfig probe, 2026-12-30.
+          # tgnet needs IP literals, not a hostname. Normal requests go
+          # to .29, media-only traffic goes to .28. These are not Telegram
+          # IPs: 185.60.136.0/22 is Soroush Rasanheh AS21341, RIPE remarks
+          # Soroush Plus. Telegram production is 149.154.x and 91.108.x.
+          cm = root / "TMessagesProj/jni/tgnet/ConnectionsManager.cpp"
+          cmt = cm.read_text(encoding="utf-8", errors="ignore")
+          dc_table = '''void ConnectionsManager::initDatacenters() {
+              // OctoSplus: SPlus DCs only. Drop stale Telegram DCs loaded
+              // from tgnet.dat and replace stale addresses on every start,
+              // preserving the Datacenter objects and their auth keys.
+              for (auto it = datacenters.begin(); it != datacenters.end();) {
+                  uint32_t id = it->first;
+                  if (id != 1 && id != 2 && id != 4 && id != 6 && id != 8) {
+                      it = datacenters.erase(it);
+                  } else {
+                      ++it;
+                  }
+              }
+              struct DcTableEntry { uint32_t id; const char *mediaAddress; };
+              DcTableEntry table[] = {
+                  {1, "185.60.137.28"},
+                  {2, "185.60.137.28"},
+                  {4, "185.60.137.28"},
+                  {6, "185.60.139.28"},
+                  {8, "185.60.137.28"}
+              };
+              for (auto &entry : table) {
+                  Datacenter *datacenter;
+                  auto found = datacenters.find(entry.id);
+                  if (found == datacenters.end()) {
+                      datacenter = new Datacenter(instanceNum, entry.id);
+                      datacenters[entry.id] = datacenter;
+                  } else {
+                      datacenter = found->second;
+                  }
+                  std::vector<TcpAddress> normal;
+                  normal.emplace_back("185.60.137.29", 8443, TcpAddressFlagStatic, "");
+                  datacenter->replaceAddresses(normal, 0);
+                  std::vector<TcpAddress> media;
+                  media.emplace_back(entry.mediaAddress, 8443, TcpAddressFlagDownload | TcpAddressFlagStatic, "");
+                  datacenter->replaceAddresses(media, TcpAddressFlagDownload);
+                  std::vector<TcpAddress> empty;
+                  datacenter->replaceAddresses(empty, TcpAddressFlagIpv6);
+                  datacenter->replaceAddresses(empty, TcpAddressFlagIpv6 | TcpAddressFlagDownload);
+                  datacenter->replaceAddresses(empty, TcpAddressFlagTemp);
+                  datacenter->replaceAddresses(empty, TcpAddressFlagTemp | TcpAddressFlagDownload);
+                  datacenter->resetAddressAndPortNum();
+              }
+          }
+
+          '''
+          cmt2, n = re.subn(r"void ConnectionsManager::initDatacenters\(\) \{.*?\n\}\n\n(?=void ConnectionsManager::attachConnection)", lambda m: dc_table, cmt, count=1, flags=re.S)
+          print("ConnectionsManager.cpp DC table replacements", n)
+          if n != 1: sys.exit("FAILED DC table not found")
+          cm.write_text(cmt2, encoding="utf-8")
+          # RSA keys: replace both Telegram keys with all SPlus keys from the repo pem
+          pem = pathlib.Path("/tmp/octosplus-files/patches/splus-rsa-keys.pem").read_text()
+          keys = re.findall(r"-----BEGIN RSA PUBLIC KEY-----.*?-----END RSA PUBLIC KEY-----", pem, re.S)
+          assert len(keys) == 20, "SPlus pem must hold exactly 20 keys"
+          def parse_der(der):
+              i = 1; l = der[i]; i += 1
+              if l & 0x80: i += l & 0x7f
+              vals = []
+              for _ in range(2):
+                  assert der[i] == 0x02; i += 1
+                  l = der[i]; i += 1
+                  if l & 0x80:
+                      n = l & 0x7f; l = int.from_bytes(der[i:i+n], "big"); i += n
+                  vals.append(der[i:i+l]); i += l
+              return vals
+          def tl_bytes(b):
+              if b and b[0] == 0: b = b[1:]
+              out = (bytes([len(b)]) + b) if len(b) < 254 else (b"\xfe" + len(b).to_bytes(3, "little") + b)
+              while len(out) % 4: out += b"\x00"
+              return out
+          def fingerprint(pem_key):
+              der = base64.b64decode("".join(pem_key.splitlines()[1:-1]))
+              n, e = parse_der(der)
+              return int.from_bytes(hashlib.sha1(tl_bytes(n) + tl_bytes(e)).digest()[-8:], "little")
+          block = ""
+          for k in keys:
+              lits = " ".join('"%s\\n"' % line for line in k.splitlines()[:-1])
+              block += '                    serverPublicKeys.emplace_back(%s "%s");\n' % (lits, k.splitlines()[-1])
+              block += "                    serverPublicKeysFingerprints.push_back(0x%016x);\n" % fingerprint(k)
+          hp = root / "TMessagesProj/jni/tgnet/Handshake.cpp"
+          ht = hp.read_text(encoding="utf-8", errors="ignore")
+          pat = re.compile(r"                if \(ConnectionsManager::getInstance\(currentDatacenter->instanceNum\)\.testBackend\) \{.*?                \}\n", re.S)
+          ht2, n = pat.subn(lambda m: block, ht, count=1)
+          print("Handshake.cpp RSA block replacements", n, "keys", len(keys))
+          if n != 1: sys.exit("FAILED Handshake RSA block not found")
+          hp.write_text(ht2, encoding="utf-8")
+          # SPlus config has no DNS TXT fallback. Disable Telegram's instead of
+          # pointing it at a real host that could return an unrelated TXT record.
+          for jf in root.glob("TMessagesProj/src/main/java/org/telegram/**/*.java"):
+              t = jf.read_text(encoding="utf-8", errors="ignore")
+              if "apv3.stel.com" in t or "tapv3.stel.com" in t:
+                  jf.write_text(t.replace("tapv3.stel.com", "octosplus.invalid").replace("apv3.stel.com", "octosplus.invalid"), encoding="utf-8")
+                  print("DNS fallback disabled in", jf)
+          # FCM off: never register a Firebase token with SPlus. The guard
+          # is deliberately always true and non-constant: a plain return
+          # or constant condition makes the rest of the method unreachable
+          # and javac rejects it. It is not a null check typo.
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
+              (r"(public void registerForPush\(@PushListenerController\.PushType int pushType, String regid\) \{)", r"\1\n        // OctoSplus: always skip FCM registration, see Compat.FCM_PUSH.\n        if (regid == null || regid != null) return;", 1),
+          ])
+          # Login fixes from SPlusthon comparison, 2026-12-31.
+          # SPlusthon uses one auth key, WSS 443, empty lang_pack, empty
+          # CodeSettings, and no pre-login get_me. tgnet defaults differ:
+          # PFS temp keys, port cycling to raw 443/5222, Telegram TL_config,
+          # lang_pack android with params, Test Backend, empty country.
+          edit_exact("TMessagesProj/jni/tgnet/Defines.h", [
+              (r"#define PFS_ENABLED 1", "#define PFS_ENABLED 0"),
+          ])
+          edit_exact("TMessagesProj/jni/tgnet/Datacenter.h", [
+              (r"const int32_t \*defaultPorts = new int32_t\[4\] \{-1, 443, 5222, -1\};",
+               "const int32_t *defaultPorts = new int32_t[4] {-1, -1, -1, -1};"),
+          ])
+          # SPlus TL_config: constructor e8069a50, me_url_prefixes vector
+          # after me_url_prefix. Native first.
+          edit_exact("TMessagesProj/jni/tgnet/ApiScheme.h", [
+              (r"static const uint32_t constructor = 0xcc1a241e;",
+               "static const uint32_t constructor = 0xe8069a50;"),
+              (r"    std::string me_url_prefix;\n",
+               "    std::string me_url_prefix;\n    std::vector<std::string> me_url_prefixes;\n"),
+          ])
+          edit_exact("TMessagesProj/jni/tgnet/ApiScheme.cpp", [
+              (r"    me_url_prefix = stream->readString\(&error\);\n",
+               "    me_url_prefix = stream->readString(&error);\n"
+               "    uint32_t prefixesMagic = stream->readUint32(&error);\n"
+               "    if (prefixesMagic != 0x1cb5c415) {\n"
+               "        error = true;\n"
+               "        if (LOGS_ENABLED) DEBUG_FATAL(\"wrong Vector magic in TL_config me_url_prefixes, got %x\", prefixesMagic);\n"
+               "        return;\n"
+               "    }\n"
+               "    int32_t prefixesCount = stream->readInt32(&error);\n"
+               "    for (int32_t a = 0; a < prefixesCount; a++) {\n"
+               "        me_url_prefixes.push_back(stream->readString(&error));\n"
+               "    }\n"),
+              (r"    stream->writeString\(me_url_prefix\);\n",
+               "    stream->writeString(me_url_prefix);\n"
+               "    stream->writeInt32(0x1cb5c415);\n"
+               "    stream->writeInt32((int32_t) me_url_prefixes.size());\n"
+               "    for (size_t a = 0; a < me_url_prefixes.size(); a++) {\n"
+               "        stream->writeString(me_url_prefixes[a]);\n"
+               "    }\n"),
+          ])
+          # Java TL_config, same constructor and field order.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java", [
+              (r"public static final int constructor = 0xcc1a241e;",
+               "public static final int constructor = 0xe8069a50;"),
+              (r"public String me_url_prefix;",
+               "public String me_url_prefix;\n        public ArrayList<String> me_url_prefixes = new ArrayList<>();"),
+              (r"me_url_prefix = stream\.readString\(exception\);",
+               "me_url_prefix = stream.readString(exception);\n"
+               "            int prefixesMagic = stream.readInt32(exception);\n"
+               "            if (prefixesMagic != 0x1cb5c415) {\n"
+               "                if (exception) {\n"
+               "                    throw new RuntimeException(String.format(\"wrong Vector magic, got %x\", prefixesMagic));\n"
+               "                } else {\n"
+               "                    return;\n"
+               "                }\n"
+               "            }\n"
+               "            int prefixesCount = stream.readInt32(exception);\n"
+               "            for (int a = 0; a < prefixesCount; a++) {\n"
+               "                me_url_prefixes.add(stream.readString(exception));\n"
+               "            }"),
+              (r"stream\.writeString\(me_url_prefix\);",
+               "stream.writeString(me_url_prefix);\n"
+               "            stream.writeInt32(0x1cb5c415);\n"
+               "            stream.writeInt32(me_url_prefixes.size());\n"
+               "            for (int a = 0; a < me_url_prefixes.size(); a++) {\n"
+               "                stream.writeString(me_url_prefixes.get(a));\n"
+               "            }"),
+          ])
+          # Test Backend off, persisted state sanitized, current DC valid,
+          # initConnection matches SPlusthon: empty lang_pack, no params.
+          edit_exact("TMessagesProj/jni/tgnet/ConnectionsManager.cpp", [
+              (r"            testBackend = buffer->readBool\(nullptr\);",
+               "            buffer->readBool(nullptr);\n            testBackend = false;"),
+              (r"void ConnectionsManager::switchBackend\(bool restart\) \{.*?\n\}\n",
+               "void ConnectionsManager::switchBackend(bool restart) {\n"
+               "    scheduleTask([&, restart] {\n"
+               "        testBackend = false;\n"
+               "        saveConfig();\n"
+               "        if (restart) {\n"
+               "            exit(1);\n"
+               "        }\n"
+               "    });\n"
+               "}\n"),
+              (r"    initDatacenters\(\);\n\n    if \(\(!datacenters\.empty\(\) && currentDatacenterId == 0\) \|\| pushSessionId == 0\) \{",
+               "    initDatacenters();\n"
+               "    if (currentDatacenterId != 1 && currentDatacenterId != 2 && currentDatacenterId != 4 && currentDatacenterId != 6 && currentDatacenterId != 8) {\n"
+               "        currentDatacenterId = 2;\n"
+               "    }\n\n"
+               "    if ((!datacenters.empty() && currentDatacenterId == 0) || pushSessionId == 0) {"),
+              (r"                request->flags = delegate->getInitFlags\(instanceNum\);\n            \} else \{\n                request->flags = 0;\n            \}",
+               "                request->flags = delegate->getInitFlags(instanceNum);\n"
+               "            } else {\n"
+               "                request->flags = 0;\n"
+               "            }\n"
+               "            request->flags &= ~2;"),
+              (r'request->lang_pack = "android";', 'request->lang_pack = "";'),
+              (r"\n            auto jsonObject = new TL_jsonObject\(\);.*?            request->flags \|= 2;\n",
+               "\n            // OctoSplus: no initConnection params, match SPlusthon.\n"),
+          ])
+          edit_exact("TMessagesProj/jni/tgnet/Handshake.cpp", [
+              (r"            if \(ConnectionsManager::getInstance\(currentDatacenter->instanceNum\)\.testBackend\) \{\n                tl_p_q_inner_data->dc = 10000 \+ currentDatacenter->datacenterId;\n            \} else \{\n                tl_p_q_inner_data->dc = currentDatacenter->datacenterId;\n            \}",
+               "            tl_p_q_inner_data->dc = currentDatacenter->datacenterId;"),
+              (r"            if \(handshakeType == HandshakeTypeMediaTemp\) \{\n                if \(ConnectionsManager::getInstance\(currentDatacenter->instanceNum\)\.testBackend\) \{\n                    tl_p_q_inner_data_temp->dc = -\(10000 \+ currentDatacenter->datacenterId\);\n                \} else \{\n                    tl_p_q_inner_data_temp->dc = -currentDatacenter->datacenterId;\n                \}\n            \} else \{\n                if \(ConnectionsManager::getInstance\(currentDatacenter->instanceNum\)\.testBackend\) \{\n                    tl_p_q_inner_data_temp->dc = 10000 \+ currentDatacenter->datacenterId;\n                \} else \{\n                    tl_p_q_inner_data_temp->dc = currentDatacenter->datacenterId;\n                \}\n            \}",
+               "            if (handshakeType == HandshakeTypeMediaTemp) {\n"
+               "                tl_p_q_inner_data_temp->dc = -currentDatacenter->datacenterId;\n"
+               "            } else {\n"
+               "                tl_p_q_inner_data_temp->dc = currentDatacenter->datacenterId;\n"
+               "            }"),
+          ])
+          # LoginActivity: no Test Backend, Iran default, setCountry bug,
+          # empty CodeSettings, no flashcall permissions, no session
+          # cleanup or DC hopping before sendCode.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java", [
+              (r"final boolean allowTestBackend = true; // BuildVars\.DEBUG_VERSION;",
+               "final boolean allowTestBackend = false; // OctoSplus: no Telegram test backend."),
+              (r"country = null;//telephonyManager\.getSimCountryIso\(\)\.toUpperCase\(\);",
+               'country = "IR";'),
+              (r"        private void setCountry\(HashMap<String, String> languageMap, String country\) \{.*?\n        \}\n",
+               "        private void setCountry(HashMap<String, String> languageMap, String country) {\n"
+               "            if (country != null && countriesArray != null) {\n"
+               "                for (int i = 0; i < countriesArray.size(); i++) {\n"
+               "                    CountrySelectActivity.Country countryWithCode = countriesArray.get(i);\n"
+               "                    if (countryWithCode != null && country.equals(countryWithCode.shortname)) {\n"
+               "                        selectCountry(countryWithCode);\n"
+               "                        break;\n"
+               "                    }\n"
+               "                }\n"
+               "            }\n"
+               "        }\n"),
+              (r"                        if \(activityMode == MODE_CHANGE_PHONE_NUMBER\) \{",
+               "                        if (currentCountry != null && \"IR\".equals(currentCountry.shortname)) {\n"
+               "                            for (CountrySelectActivity.Country c : countriesArray) {\n"
+               "                                if (\"IR\".equals(c.shortname)) {\n"
+               "                                    selectCountry(c);\n"
+               "                                    break;\n"
+               "                                }\n"
+               "                            }\n"
+               "                        }\n"
+               "                        if (activityMode == MODE_CHANGE_PHONE_NUMBER) {"),
+              (r"            TLRPC\.TL_codeSettings settings = new TLRPC\.TL_codeSettings\(\);.*?            TLObject req;",
+               "            TLRPC.TL_codeSettings settings = new TLRPC.TL_codeSettings();\n"
+               "            // OctoSplus: empty CodeSettings, match SPlusthon.\n"
+               "            SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences(\"mainconfig\", Activity.MODE_PRIVATE);\n"
+               "            preferences.edit().remove(\"sms_hash_code\").remove(\"sms_hash\").apply();\n\n"
+               "            TLObject req;"),
+              (r"    private boolean checkPermissions = true;",
+               "    private boolean checkPermissions = false;"),
+              (r"                checkPermissions = true;\n                checkShowPermissions = true;",
+               "                checkPermissions = false;\n                checkShowPermissions = false;"),
+              (r"                ConnectionsManager\.getInstance\(currentAccount\)\.cleanup\(false\);\n",
+               "                // OctoSplus: do not recreate sessions before sendCode.\n"),
+              (r"ConnectionsManager\.RequestFlagFailOnServerErrors \| ConnectionsManager\.RequestFlagWithoutLogin \| ConnectionsManager\.RequestFlagTryDifferentDc \| ConnectionsManager\.RequestFlagEnableUnauthorized",
+               "ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin | ConnectionsManager.RequestFlagEnableUnauthorized"),
+          ])
+          # No pre-login langpack or auto-download requests.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java", [
+              (r"    public void loadRemoteLanguages\(final int currentAccount, boolean applyCurrent\) \{\n        if \(loadingRemoteLanguages\) \{",
+               "    public void loadRemoteLanguages(final int currentAccount, boolean applyCurrent) {\n"
+               "        if (!UserConfig.getInstance(currentAccount).isClientActivated()) {\n"
+               "            return;\n"
+               "        }\n"
+               "        if (loadingRemoteLanguages) {"),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java", [
+              (r"    private void checkContinueText\(\) \{\n",
+               "    private void checkContinueText() {\n"
+               "        if (!UserConfig.getInstance(currentAccount).isClientActivated()) {\n"
+               "            return;\n"
+               "        }\n"),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/DownloadController.java", [
+              (r"    public void loadAutoDownloadConfig\(boolean force\) \{\n",
+               "    public void loadAutoDownloadConfig(boolean force) {\n"
+               "        if (!getUserConfig().isClientActivated()) {\n"
+               "            return;\n"
+               "        }\n"),
+          ])
+          # SPlus schema finale: constructors and wire order verified against
+          # SPlusthon layer 182 types on 2026-12-31. Every edit is scoped to
+          # one class block and must match exactly once, or the build fails.
+          tlrpc_file = root / "TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java"
+          tl = tlrpc_file.read_text(encoding="utf-8")
+          def class_span(text, decl):
+              if text.count(decl) != 1:
+                  sys.exit(f"FAILED TLRPC decl {decl} count {text.count(decl)}, wanted 1")
+              start = text.index(decl)
+              end = text.find("\n    public static ", start + len(decl))
+              return start, len(text) if end < 0 else end
+          def edit_class(decl, pairs):
+              global tl
+              start, end = class_span(tl, decl)
+              block = tl[start:end]
+              for pat, rep in pairs:
+                  block2, n = re.subn(pat, lambda m, r=rep: r, block, flags=re.S)
+                  print("TLRPC", decl[:60], pat[:50], "replacements", n)
+                  if n != 1:
+                      sys.exit(f"FAILED TLRPC {decl}: {pat} matched {n}, wanted 1")
+                  block = block2
+              tl = tl[:start] + block + tl[end:]
+          def insert_after_class(decl, new_text):
+              global tl
+              start, end = class_span(tl, decl)
+              tl = tl[:end] + "\n" + new_text + tl[end:]
+          # User: SPlus constructor 0x274db727, trailing user_type object.
+          # Old constructor stays for local DB data. Mxb variant carries
+          # an im_code string, the other four variants are empty.
+          edit_class("public static abstract class User extends TLObject {", [
+              (r"public TL_peerColor profile_color;",
+               "public TL_peerColor profile_color;\n\n        public int user_type;\n\n        public String user_type_im_code;\n\n        public boolean splus_user_type;"),
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n\n                case 0x274db727:\n\n                    TL_user splusUser = new TL_user();\n\n                    splusUser.splus_user_type = true;\n\n                    result = splusUser;\n\n                    break;"),
+          ])
+          edit_class("public static class TL_user extends User {", [
+              (r"if \(\(flags2 & 512\) != 0\) \{\s+profile_color = TL_peerColor\.TLdeserialize\(stream, stream\.readInt32\(exception\), exception\);\s+\}",
+               "if ((flags2 & 512) != 0) {\n\n                profile_color = TL_peerColor.TLdeserialize(stream, stream.readInt32(exception), exception);\n\n            }\n\n"
+               "            if (splus_user_type) {\n\n                user_type = stream.readInt32(exception);\n\n"
+               "                if (user_type == 0x35168d6a) {\n\n                    user_type_im_code = stream.readString(exception);\n\n                }\n\n            }"),
+              (r"stream\.writeInt32\(constructor\);",
+               "stream.writeInt32(splus_user_type ? 0x274db727 : constructor);"),
+              (r"if \(\(flags2 & 512\) != 0\) \{\s+if \(profile_color == null\) \{\s+profile_color = new TL_peerColor\(\);\s+\}\s+profile_color\.serializeToStream\(stream\);\s+\}",
+               "if ((flags2 & 512) != 0) {\n\n                if (profile_color == null) {\n\n                    profile_color = new TL_peerColor();\n\n                }\n\n                profile_color.serializeToStream(stream);\n\n            }\n\n"
+               "            if (splus_user_type) {\n\n                stream.writeInt32(user_type == 0 ? 0xec35854d : user_type);\n\n"
+               "                if (user_type == 0x35168d6a) {\n\n                    stream.writeString(user_type_im_code == null ? \"\" : user_type_im_code);\n\n                }\n\n            }"),
+          ])
+          # Send paths: SPlus has no quick reply shortcut or message effect.
+          for decl, old_ctor, new_ctor in [
+              ("public static class TL_messages_sendMessage extends TLObject {", "0x983f9745", "0x280d096f"),
+              ("public static class TL_messages_sendMedia extends TLObject {", "0x7852834e", "0x72ccc23d"),
+          ]:
+              edit_class(decl, [
+                  (r"public static final int constructor = " + old_ctor + r";",
+                   "public static final int constructor = " + new_ctor + ";"),
+                  (r"stream\.writeInt32\(flags\);",
+                   "flags &= ~(131072 | 262144);\n\n            stream.writeInt32(flags);"),
+                  (r"if \(\(flags & 8192\) != 0\) \{\s+send_as\.serializeToStream\(stream\);\s+\}\s+if \(\(flags & 131072\) != 0\) \{\s+quick_reply_shortcut\.serializeToStream\(stream\);\s+\}\s+if \(\(flags & 262144\) != 0\) \{\s+stream\.writeInt64\(effect\);\s+\}",
+                   "if ((flags & 8192) != 0) {\n\n                send_as.serializeToStream(stream);\n\n            }"),
+              ])
+          # getDifference: SPlus wire order flags, pts, pts_limit flag2,
+          # pts_total_limit flag1, date, qts, qts_limit flag4.
+          edit_class("public static class TL_updates_getDifference extends TLObject {", [
+              (r"public static final int constructor = 0x25939651;",
+               "public static final int constructor = 0x19c2f763;"),
+              (r"public int pts_total_limit;",
+               "public int pts_limit;\n\n        public int pts_total_limit;\n\n        public int qts_limit;"),
+              (r"stream\.writeInt32\(pts\);",
+               "stream.writeInt32(pts);\n\n            if ((flags & 2) != 0) {\n\n                stream.writeInt32(pts_limit);\n\n            }"),
+              (r"stream\.writeInt32\(qts\);",
+               "stream.writeInt32(qts);\n\n            if ((flags & 4) != 0) {\n\n                stream.writeInt32(qts_limit);\n\n            }"),
+          ])
+          # getMessages: ids are InputMessageID objects on SPlus.
+          edit_class("public static class TL_messages_getMessages extends TLObject {", [
+              (r"public static final int constructor = 0x4222fa74;",
+               "public static final int constructor = 0x63c66506;"),
+              (r"stream\.writeInt32\(id\.get\(a\)\);",
+               "stream.writeInt32(0xa676a322);\n\n                stream.writeInt32(id.get(a));"),
+          ])
+          # Search: no saved_peer_id or saved_reaction on SPlus. Remaining
+          # order flags, peer, q, from_id flag1, top_msg_id flag2, filter,
+          # dates, offsets, limit, max/min, hash already matches.
+          edit_class("public static class TL_messages_search extends TLObject {", [
+              (r"public static final int constructor = 0x29ee847a;",
+               "public static final int constructor = 0xa0fda762;"),
+              (r"stream\.writeInt32\(flags\);",
+               "flags &= ~(4 | 8);\n\n            stream.writeInt32(flags);"),
+              (r"if \(\(flags & 4\) != 0\) \{\s+saved_peer_id\.serializeToStream\(stream\);\s+\}\s+if \(\(flags & 8\) != 0\) \{.*?\n            \}\s+if \(\(flags & 2\) != 0\) \{",
+               "if ((flags & 2) != 0) {"),
+          ])
+          # MessageMediaPayment: payment_id long, multimedia vector.
+          edit_class("public static abstract class MessageMedia extends TLObject {", [
+              (r"public boolean voice;",
+               "public boolean voice;\n\n        public long payment_id;\n\n        public ArrayList<MessageMedia> multimedia = new ArrayList<>();"),
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n\n                case 0x02dfaf58:\n\n                    result = new TL_messageMediaPayment();\n\n                    break;"),
+          ])
+          insert_after_class("public static abstract class MessageMedia extends TLObject {", '''    public static class TL_messageMediaPayment extends MessageMedia {
+
+                  public static final int constructor = 0x02dfaf58;
+
+
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+
+                      payment_id = stream.readInt64(exception);
+
+                      int magic = stream.readInt32(exception);
+
+                      if (magic != 0x1cb5c415) {
+
+                          if (exception) {
+
+                              throw new RuntimeException(String.format("wrong Vector magic, got %x", magic));
+
+                          }
+
+                          return;
+
+                      }
+
+                      int count = stream.readInt32(exception);
+
+                      for (int a = 0; a < count; a++) {
+
+                          MessageMedia object = MessageMedia.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                          if (object == null) {
+
+                              return;
+
+                          }
+
+                          multimedia.add(object);
+
+                      }
+
+                  }
+
+
+                  public void serializeToStream(AbstractSerializedData stream) {
+
+                      stream.writeInt32(constructor);
+
+                      stream.writeInt64(payment_id);
+
+                      stream.writeInt32(0x1cb5c415);
+
+                      int count = multimedia.size();
+
+                      stream.writeInt32(count);
+
+                      for (int a = 0; a < count; a++) {
+
+                          multimedia.get(a).serializeToStream(stream);
+
+                      }
+
+                  }
+
+              }
+          ''')
+          # Poll creation: force layer178 wire form. Poll question and
+          # PollAnswer text are plain strings on SPlus, InputMediaPoll
+          # already matches constructor 0x0f94e5f1 and field order.
+          edit_class("public static class TL_poll extends Poll {", [
+              (r"stream\.writeInt32\(constructor\);",
+               "stream.writeInt32(0x86e18161);"),
+              (r"question\.serializeToStream\(stream\);",
+               "stream.writeString(question == null ? \"\" : question.text);"),
+          ])
+          edit_class("public static class TL_pollAnswer extends PollAnswer {", [
+              (r"stream\.writeInt32\(constructor\);",
+               "stream.writeInt32(0x6ca9c2e9);"),
+              (r"text\.serializeToStream\(stream\);",
+               "stream.writeString(text == null ? \"\" : text.text);"),
+          ])
+          poll_media_start, poll_media_end = class_span(tl, "public static class TL_inputMediaPoll extends InputMedia {")
+          if "constructor = 0xf94e5f1;" not in tl[poll_media_start:poll_media_end]:
+              sys.exit("FAILED TL_inputMediaPoll constructor is not 0x0f94e5f1")
+          print("TLRPC TL_inputMediaPoll constructor verified 0x0f94e5f1")
+          # StickerSet animated and videos bits.
+          edit_class("public static abstract class StickerSet extends TLObject {", [
+              (r"public boolean masks;",
+               "public boolean masks;\n\n        public boolean animated;\n\n        public boolean videos;"),
+          ])
+          edit_class("public static class TL_stickerSet extends StickerSet {", [
+              (r"masks = \(flags & 8\) != 0;",
+               "masks = (flags & 8) != 0;\n\n            animated = (flags & 32) != 0;\n\n            videos = (flags & 64) != 0;"),
+              (r"flags = masks \? \(flags \| 8\) : \(flags &~ 8\);",
+               "flags = masks ? (flags | 8) : (flags &~ 8);\n\n            flags = animated ? (flags | 32) : (flags &~ 32);\n\n            flags = videos ? (flags | 64) : (flags &~ 64);"),
+          ])
+          # InputStickerSetAnimatedEmojiAnimations: empty constructor.
+          edit_class("public static abstract class InputStickerSet extends TLObject {", [
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n\n                case 0x0cde3739:\n\n                    result = new TL_inputStickerSetAnimatedEmojiAnimations();\n\n                    break;"),
+          ])
+          insert_after_class("public static abstract class InputStickerSet extends TLObject {", '''    public static class TL_inputStickerSetAnimatedEmojiAnimations extends InputStickerSet {
+
+                  public static final int constructor = 0x0cde3739;
+
+
+                  public void serializeToStream(AbstractSerializedData stream) {
+
+                      stream.writeInt32(constructor);
+
+                  }
+
+              }
+          ''')
+          # PeerColor collectible variants from official SPlus APK
+          # 8.3.0.0 decompile, same abstract type as peerColor:
+          # inputPeerColorCollectible#b8ea86a9 collectible_id:long
+          # peerColorCollectible#b9c0639a flags:# collectible_id:long
+          # gift_emoji_id:long background_emoji_id:long
+          # accent_color:int colors:Vector<int>
+          # dark_accent_color:flags.0?int dark_colors:flags.1?Vector<int>
+          # Base peerColor#b54b5acf stays untouched.
+          edit_class("public static class TL_peerColor extends TLObject {", [
+              (r"public long background_emoji_id;",
+               "public long background_emoji_id;\n\n        public long collectible_id;\n\n        public long gift_emoji_id;\n\n        public int accent_color;\n\n        public ArrayList<Integer> colors = new ArrayList<>();\n\n        public int dark_accent_color;\n\n        public ArrayList<Integer> dark_colors = new ArrayList<>();"),
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n\n                case 0xb8ea86a9:\n\n                    result = new TL_inputPeerColorCollectible();\n\n                    break;\n\n                case 0xb9c0639a:\n\n                    result = new TL_peerColorCollectible();\n\n                    break;"),
+          ])
+          insert_after_class("public static class TL_peerColor extends TLObject {", '''    public static class TL_inputPeerColorCollectible extends TL_peerColor {
+
+                  public static final int constructor = 0xb8ea86a9;
+
+
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+
+                      collectible_id = stream.readInt64(exception);
+
+                  }
+
+
+                  public void serializeToStream(AbstractSerializedData stream) {
+
+                      stream.writeInt32(constructor);
+
+                      stream.writeInt64(collectible_id);
+
+                  }
+
+              }
+
+              public static class TL_peerColorCollectible extends TL_peerColor {
+
+                  public static final int constructor = 0xb9c0639a;
+
+
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+
+                      flags = stream.readInt32(exception);
+
+                      collectible_id = stream.readInt64(exception);
+
+                      gift_emoji_id = stream.readInt64(exception);
+
+                      background_emoji_id = stream.readInt64(exception);
+
+                      accent_color = stream.readInt32(exception);
+
+                      colors = readIntVector(stream, exception);
+
+                      if ((flags & 1) != 0) {
+
+                          dark_accent_color = stream.readInt32(exception);
+
+                      }
+
+                      if ((flags & 2) != 0) {
+
+                          dark_colors = readIntVector(stream, exception);
+
+                      }
+
+                  }
+
+
+                  public void serializeToStream(AbstractSerializedData stream) {
+
+                      stream.writeInt32(constructor);
+
+                      stream.writeInt32(flags);
+
+                      stream.writeInt64(collectible_id);
+
+                      stream.writeInt64(gift_emoji_id);
+
+                      stream.writeInt64(background_emoji_id);
+
+                      stream.writeInt32(accent_color);
+
+                      writeIntVector(stream, colors);
+
+                      if ((flags & 1) != 0) {
+
+                          stream.writeInt32(dark_accent_color);
+
+                      }
+
+                      if ((flags & 2) != 0) {
+
+                          writeIntVector(stream, dark_colors);
+
+                      }
+
+                  }
+
+
+                  private ArrayList<Integer> readIntVector(AbstractSerializedData stream, boolean exception) {
+
+                      ArrayList<Integer> result = new ArrayList<>();
+
+                      int magic = stream.readInt32(exception);
+
+                      if (magic != 0x1cb5c415) {
+
+                          if (exception) {
+
+                              throw new RuntimeException(String.format("wrong Vector magic, got %x", magic));
+
+                          }
+
+                          return result;
+
+                      }
+
+                      int count = stream.readInt32(exception);
+
+                      for (int a = 0; a < count; a++) {
+
+                          result.add(stream.readInt32(exception));
+
+                      }
+
+                      return result;
+
+                  }
+
+
+                  private void writeIntVector(AbstractSerializedData stream, ArrayList<Integer> vector) {
+
+                      stream.writeInt32(0x1cb5c415);
+
+                      int count = vector == null ? 0 : vector.size();
+
+                      stream.writeInt32(count);
+
+                      for (int a = 0; a < count; a++) {
+
+                          stream.writeInt32(vector.get(a));
+
+                      }
+
+                  }
+
+              }
+          ''')
+          # UserFull: SPlus constructor 0xc577b5ad. Same head as pinned,
+          # then theme is a ChatTheme object, no premium_gifts vector,
+          # and a longer flags2 tail. Serialize stays pinned form via
+          # the inherited TL_userFull serializer, so local DB roundtrips.
+          edit_class("public static abstract class UserFull extends TLObject {", [
+              (r"public long personal_channel_id;",
+               "public long personal_channel_id;\n\n        public boolean can_view_revenue;\n\n        public boolean bot_can_manage_emoji_status;\n\n        public boolean display_gifts_button;\n\n        public int stargifts_count;\n\n        public long send_paid_messages_stars;\n\n        public Document saved_music;"),
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n\n                case 0xc577b5ad:\n\n                    result = new TL_userFull_splus();\n\n                    break;"),
+          ])
+          insert_after_class("public static class TL_userFull extends UserFull {", '''    public static class TL_userFull_splus extends TL_userFull {
+
+                  public static final int constructor = 0xc577b5ad;
+
+
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+
+                      flags = stream.readInt32(exception);
+
+                      blocked = (flags & 1) != 0;
+
+                      phone_calls_available = (flags & 16) != 0;
+
+                      phone_calls_private = (flags & 32) != 0;
+
+                      can_pin_message = (flags & 128) != 0;
+
+                      has_scheduled = (flags & 4096) != 0;
+
+                      video_calls_available = (flags & 8192) != 0;
+
+                      voice_messages_forbidden = (flags & 1048576) != 0;
+
+                      translations_disabled = (flags & 8388608) != 0;
+
+                      stories_pinned_available = (flags & 67108864) != 0;
+
+                      blocked_my_stories_from = (flags & 134217728) != 0;
+
+                      wallpaper_overridden = (flags & 268435456) != 0;
+
+                      contact_require_premium = (flags & 536870912) != 0;
+
+                      read_dates_private = (flags & 1073741824) != 0;
+
+                      flags2 = stream.readInt32(exception);
+
+                      sponsored_enabled = (flags2 & 128) != 0;
+
+                      can_view_revenue = (flags2 & 512) != 0;
+
+                      bot_can_manage_emoji_status = (flags2 & 1024) != 0;
+
+                      display_gifts_button = (flags2 & 65536) != 0;
+
+                      id = stream.readInt64(exception);
+
+                      if ((flags & 2) != 0) {
+
+                          about = stream.readString(exception);
+
+                      }
+
+                      settings = PeerSettings.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      if ((flags & 2097152) != 0) {
+
+                          personal_photo = Photo.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags & 4) != 0) {
+
+                          profile_photo = Photo.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags & 4194304) != 0) {
+
+                          fallback_photo = Photo.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      notify_settings = PeerNotifySettings.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      if ((flags & 8) != 0) {
+
+                          bot_info = BotInfo.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags & 64) != 0) {
+
+                          pinned_msg_id = stream.readInt32(exception);
+
+                      }
+
+                      common_chats_count = stream.readInt32(exception);
+
+                      if ((flags & 2048) != 0) {
+
+                          folder_id = stream.readInt32(exception);
+
+                      }
+
+                      if ((flags & 16384) != 0) {
+
+                          ttl_period = stream.readInt32(exception);
+
+                      }
+
+                      if ((flags & 32768) != 0) {
+
+                          int themeConstructor = stream.readInt32(exception);
+
+                          if (themeConstructor == 0xc3dffc04) {
+
+                              theme_emoticon = stream.readString(exception);
+
+                          } else if (exception) {
+
+                              throw new RuntimeException(String.format("unsupported SPlus ChatTheme magic %x in UserFull", themeConstructor));
+
+                          } else {
+
+                              return;
+
+                          }
+
+                      }
+
+                      if ((flags & 65536) != 0) {
+
+                          private_forward_name = stream.readString(exception);
+
+                      }
+
+                      if ((flags & 131072) != 0) {
+
+                          bot_group_admin_rights = TL_chatAdminRights.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags & 262144) != 0) {
+
+                          bot_broadcast_admin_rights = TL_chatAdminRights.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags & 16777216) != 0) {
+
+                          wallpaper = WallPaper.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags & 33554432) != 0) {
+
+                          stories = TL_stories.PeerStories.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags2 & 1) != 0) {
+
+                          business_work_hours = TL_businessWorkHours.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags2 & 2) != 0) {
+
+                          business_location = TL_businessLocation.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags2 & 4) != 0) {
+
+                          business_greeting_message = TL_businessGreetingMessage.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags2 & 8) != 0) {
+
+                          business_away_message = TL_businessAwayMessage.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags2 & 16) != 0) {
+
+                          business_intro = TL_businessIntro.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags2 & 32) != 0) {
+
+                          birthday = TL_birthday.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                      if ((flags2 & 64) != 0) {
+
+                          personal_channel_id = stream.readInt64(exception);
+
+                          personal_channel_message = stream.readInt32(exception);
+
+                      }
+
+                      if ((flags2 & 256) != 0) {
+
+                          stargifts_count = stream.readInt32(exception);
+
+                      }
+
+                      if ((flags2 & 2048) != 0) {
+
+                          int starRefConstructor = stream.readInt32(exception);
+
+                          if (starRefConstructor != 0xdd0c66f2) {
+
+                              if (exception) {
+
+                                  throw new RuntimeException(String.format("unsupported SPlus StarRefProgram magic %x in UserFull", starRefConstructor));
+
+                              }
+
+                              return;
+
+                          }
+
+                          int starRefFlags = stream.readInt32(exception);
+
+                          stream.readInt64(exception);
+
+                          stream.readInt32(exception);
+
+                          if ((starRefFlags & 1) != 0) {
+
+                              stream.readInt32(exception);
+
+                          }
+
+                          if ((starRefFlags & 2) != 0) {
+
+                              stream.readInt32(exception);
+
+                          }
+
+                          if ((starRefFlags & 4) != 0) {
+
+                              int amountConstructor = stream.readInt32(exception);
+
+                              if (amountConstructor != 0xbbb6b4a3) {
+
+                                  if (exception) {
+
+                                      throw new RuntimeException(String.format("unsupported SPlus StarsAmount magic %x in UserFull", amountConstructor));
+
+                                  }
+
+                                  return;
+
+                              }
+
+                              stream.readInt64(exception);
+
+                              stream.readInt32(exception);
+
+                          }
+
+                      }
+
+                      if ((flags2 & 4096) != 0) {
+
+                          int verificationConstructor = stream.readInt32(exception);
+
+                          if (verificationConstructor != 0xf93cd45c) {
+
+                              if (exception) {
+
+                                  throw new RuntimeException(String.format("unsupported SPlus BotVerification magic %x in UserFull", verificationConstructor));
+
+                              }
+
+                              return;
+
+                          }
+
+                          stream.readInt64(exception);
+
+                          stream.readInt64(exception);
+
+                          stream.readString(exception);
+
+                      }
+
+                      if ((flags2 & 16384) != 0) {
+
+                          send_paid_messages_stars = stream.readInt64(exception);
+
+                      }
+
+                      if ((flags2 & 32768) != 0) {
+
+                          int disallowedConstructor = stream.readInt32(exception);
+
+                          if (disallowedConstructor != 0x71f276c4) {
+
+                              if (exception) {
+
+                                  throw new RuntimeException(String.format("unsupported SPlus DisallowedGifts magic %x in UserFull", disallowedConstructor));
+
+                              }
+
+                              return;
+
+                          }
+
+                          stream.readInt32(exception);
+
+                      }
+
+                      if ((flags2 & 131072) != 0) {
+
+                          readSplusStarsRating(stream, exception);
+
+                      }
+
+                      if ((flags2 & 262144) != 0) {
+
+                          readSplusStarsRating(stream, exception);
+
+                          stream.readInt32(exception);
+
+                      }
+
+                      if ((flags2 & 1048576) != 0) {
+
+                          stream.readInt32(exception);
+
+                      }
+
+                      if ((flags2 & 2097152) != 0) {
+
+                          saved_music = Document.TLdeserialize(stream, stream.readInt32(exception), exception);
+
+                      }
+
+                  }
+
+
+                  private void readSplusStarsRating(AbstractSerializedData stream, boolean exception) {
+
+                      int ratingConstructor = stream.readInt32(exception);
+
+                      if (ratingConstructor != 0x1b0e4f07) {
+
+                          if (exception) {
+
+                              throw new RuntimeException(String.format("unsupported SPlus StarsRating magic %x in UserFull", ratingConstructor));
+
+                          }
+
+                          return;
+
+                      }
+
+                      int ratingFlags = stream.readInt32(exception);
+
+                      stream.readInt32(exception);
+
+                      stream.readInt64(exception);
+
+                      stream.readInt64(exception);
+
+                      if ((ratingFlags & 1) != 0) {
+
+                          stream.readInt64(exception);
+
+                      }
+
+                  }
+
+              }
+          ''')
+          # users.userFull: SPlus constructor 0x594c64b5 with leading flags
+          # and optional userFullCustom 0x2f5a5335 after users vector.
+          edit_class("public static class TL_users_userFull extends TLObject {", [
+              (r"public UserFull full_user;",
+               "public int flags;\n\n        public boolean splus_custom;\n\n        public int custom_flags;\n\n        public int custom_gender;\n\n        public String custom_participant_location;\n\n        public UserFull full_user;"),
+              (r"if \(TL_users_userFull\.constructor != constructor\) \{",
+               "if (constructor != TL_users_userFull.constructor && constructor != 0x594c64b5) {"),
+              (r"TL_users_userFull result = new TL_users_userFull\(\);",
+               "TL_users_userFull result = new TL_users_userFull();\n\n            result.splus_custom = constructor == 0x594c64b5;"),
+              (r"full_user = UserFull\.TLdeserialize\(stream, stream\.readInt32\(exception\), exception\);",
+               "if (splus_custom) {\n\n                flags = stream.readInt32(exception);\n\n            }\n\n            full_user = UserFull.TLdeserialize(stream, stream.readInt32(exception), exception);"),
+              (r"users\.add\(object\);\s+\}\s+\}\s+public void serializeToStream",
+               "users.add(object);\n\n            }\n\n"
+               "            if (splus_custom && (flags & 1) != 0) {\n\n"
+               "                int customConstructor = stream.readInt32(exception);\n\n"
+               "                if (customConstructor != 0x2f5a5335) {\n\n"
+               "                    if (exception) {\n\n"
+               "                        throw new RuntimeException(String.format(\"unsupported SPlus UserFullCustom magic %x\", customConstructor));\n\n"
+               "                    }\n\n"
+               "                    return;\n\n"
+               "                }\n\n"
+               "                custom_flags = stream.readInt32(exception);\n\n"
+               "                if ((custom_flags & 1) != 0) {\n\n"
+               "                    custom_gender = stream.readInt32(exception);\n\n"
+               "                }\n\n"
+               "                if ((custom_flags & 2) != 0) {\n\n"
+               "                    int locationConstructor = stream.readInt32(exception);\n\n"
+               "                    if (locationConstructor != 0xf449bf69) {\n\n"
+               "                        if (exception) {\n\n"
+               "                            throw new RuntimeException(String.format(\"unsupported SPlus ParticipantLocation magic %x\", locationConstructor));\n\n"
+               "                        }\n\n"
+               "                        return;\n\n"
+               "                    }\n\n"
+               "                    custom_participant_location = stream.readString(exception);\n\n"
+               "                }\n\n"
+               "            }\n\n"
+               "        }\n\n\n        public void serializeToStream"),
+              (r"stream\.writeInt32\(constructor\);",
+               "stream.writeInt32(splus_custom ? 0x594c64b5 : constructor);\n\n            if (splus_custom) {\n\n                stream.writeInt32(flags);\n\n            }"),
+              (r"users\.get\(a\)\.serializeToStream\(stream\);\s+\}\s+\}\s+\}",
+               "users.get(a).serializeToStream(stream);\n\n            }\n\n"
+               "            if (splus_custom && (flags & 1) != 0) {\n\n"
+               "                stream.writeInt32(0x2f5a5335);\n\n"
+               "                stream.writeInt32(custom_flags);\n\n"
+               "                if ((custom_flags & 1) != 0) {\n\n"
+               "                    stream.writeInt32(custom_gender);\n\n"
+               "                }\n\n"
+               "                if ((custom_flags & 2) != 0) {\n\n"
+               "                    stream.writeInt32(0xf449bf69);\n\n"
+               "                    stream.writeString(custom_participant_location == null ? \"\" : custom_participant_location);\n\n"
+               "                }\n\n"
+               "            }\n\n"
+               "        }\n\n    }"),
+          ])
+          tlrpc_file.write_text(tl, encoding="utf-8")
+          print("TLRPC SPlus schema finale applied")
+          # Deep links: SPlus links open inside OctoSplus, Telegram links stay external.
+          # Manifest filters: bounded non-greedy match inside one filter,
+          # so added or reordered data lines do not break the patch. The
+          # verify step still checks the result host by host.
+          edit("TMessagesProj/src/main/AndroidManifest.xml", [
+              (r'(?s)<intent-filter android:autoVerify="true">.*?</intent-filter>', '<intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data android:host="splus.ir" android:scheme="http" />\n                <data android:host="splus.ir" android:scheme="https" />\n            </intent-filter>', 1),
+              (r'(?s)\s*<intent-filter[^>]*>(?:(?!</intent-filter>).)*?<data android:scheme="tg" />.*?</intent-filter>', '', 1),
+              (r'(?s)\s*<intent-filter[^>]*>(?:(?!</intent-filter>).)*?<data android:scheme="tgb" />.*?</intent-filter>', '', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
+              (r'                                    Matcher prefixMatcher = PREFIX_T_ME_PATTERN\.matcher\(host\);\n                                    boolean isPrefix = prefixMatcher\.find\(\);\n                                    if \(host\.equals\("telegram\.me"\) \|\| host\.equals\("t\.me"\) \|\| host\.equals\("telegram\.dog"\) \|\| isPrefix\) \{\n                                        if \(isPrefix\) \{\n                                            data = Uri\.parse\("https://t\.me/" \+ prefixMatcher\.group\(1\) \+ \(TextUtils\.isEmpty\(data\.getPath\(\)\) \? "" : data\.getPath\(\)\) \+ \(TextUtils\.isEmpty\(data\.getQuery\(\)\) \? "" : "\?" \+ data\.getQuery\(\)\)\);\n                                        \}\n', '                                    if (host.equals("splus.ir")) {\n', 1),
+              (r'                                            \} else if \(path\.startsWith\("joinchat/"\)\) \{\n                                                group = path\.replace\("joinchat/", ""\);', '                                            } else if (path.startsWith("joingroup/")) {\n                                                group = path.replace("joingroup/", "");\n                                            } else if (path.startsWith("meet/")) {\n                                                unsupportedUrl = path;\n                                            } else if (path.startsWith("joinchat/")) {\n                                                group = path.replace("joinchat/", "");', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java", [
+              (r'link\.startsWith\("t\.me/"\)\) \{\n            return link\.substring\(5\);', 'link.startsWith("splus.ir/")) {\n            return link.substring(9);', 1),
+              (r'link\.startsWith\("http://t\.me/"\)\) \{\n            return link\.substring\(12\);', 'link.startsWith("http://splus.ir/")) {\n            return link.substring(16);', 1),
+              (r'link\.startsWith\("https://t\.me/"\)\) \{\n            return link\.substring\(13\);', 'link.startsWith("https://splus.ir/")) {\n            return link.substring(17);', 1),
+              (r'        Matcher prefixMatcher = LaunchActivity\.PREFIX_T_ME_PATTERN\.matcher\(link\);\n        if \(prefixMatcher\.find\(\)\) \{\n            return prefixMatcher\.group\(1\);\n        \}\n', '', 1),
+              (r'    public static boolean urlMustNotHaveConfirmation\(String url\) \{[\s\S]*?// fragment\.com\n        \);\n    \}', '    public static boolean urlMustNotHaveConfirmation(String url) {\n        return false;\n    }', 1),
+              (r'\(isTelegraphUrl\(host, true\) \|\| "telegram\.org"\.equalsIgnoreCase\(host\) && \(uri\.toString\(\)\.toLowerCase\(\)\.contains\("telegram\.org/faq"\) \|\| uri\.toString\(\)\.toLowerCase\(\)\.contains\("telegram\.org/privacy"\) \|\| uri\.toString\(\)\.toLowerCase\(\)\.contains\("telegram\.org/blog"\)\)\)', 'false', 1),
+              (r'        Matcher prefixMatcher = LaunchActivity\.PREFIX_T_ME_PATTERN\.matcher\(host\);\n        if \(prefixMatcher\.find\(\)\) \{\n            uri = Uri\.parse\("https://t\.me/" \+ prefixMatcher\.group\(1\) \+ \(TextUtils\.isEmpty\(uri\.getPath\(\)\) \? "" : "/" \+ uri\.getPath\(\)\) \+ \(TextUtils\.isEmpty\(uri\.getQuery\(\)\) \? "" : "\?" \+ uri\.getQuery\(\)\)\);\n\n            host = uri\.getHost\(\);\n            host = host != null \? host\.toLowerCase\(\) : "";\n        \}\n\n', '', 1),
+              (r'"telegram\.dog"\.equals\(host\)', '"splus.ir".equals(host)', 1),
+              (r'"telegram\.me"\.equals\(host\) \|\| "t\.me"\.equals\(host\)', 'false', 1),
+              (r'"telegram\.org"\.equals\(host\) && uri != null && uri\.getPath\(\) != null && uri\.getPath\(\)\.startsWith\("/blog/"\)', 'false', 1),
+              (r'host\.endsWith\("telegram\.org"\) \|\| host\.endsWith\("telegra\.ph"\) \|\| host\.endsWith\("telesco\.pe"\)', 'host.equals("splus.ir")', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java", [
+              (r'host\.equals\("telegram\.me"\) \|\| host\.equals\("t\.me"\) \|\| host\.equals\("telegram\.dog"\)', 'host.equals("splus.ir")', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
+              (r'linkPrefix = mainPreferences\.getString\("linkPrefix", "t\.me"\);', 'linkPrefix = mainPreferences.getString("linkPrefix", "splus.ir");', 1),
+              (r'"https://t\.me/premiumbot\?start=status" : "https://play\.google\.com/store/account/subscriptions\?sku=telegram_premium&package=org\.telegram\.messenger"', '"https://splus.ir/" : "https://splus.ir/"', 1),
+              (r'settings\.business_bot_manage_url = "https://telegram\.org/";', 'settings.business_bot_manage_url = "https://soroushplus.com/";', 1),
+          ])
+          edit("TMessagesProj/src/main/res/values/strings.xml", [
+              (r'<string name="TelegramFeaturesUrl">https://t\.me/TelegramTips</string>', '<string name="TelegramFeaturesUrl">https://splus.ir/</string>', 1),
+              (r'<string name="AuthAnotherClientDownloadClientUrl">https://getdesktop\.telegram\.org/</string>', '<string name="AuthAnotherClientDownloadClientUrl">https://splus.ir/</string>', 1),
+              (r'<string name="AuthAnotherWebClientUrl">https://web\.telegram\.org/</string>', '<string name="AuthAnotherWebClientUrl">https://web.splus.ir/</string>', 1),
+              (r'<string name="BusinessBotsInfoLink">https://core\.telegram\.org/bots/api</string>', '<string name="BusinessBotsInfoLink">https://soroushplus.com/</string>', 1),
+              (r'<string name="EmojiSuggestionsUrl">https://translations\.telegram\.org/%1\$s/emoji</string>', '<string name="EmojiSuggestionsUrl">https://splus.ir/</string>', 1),
+              (r'Please send an email describing your problem to sms@telegram\.org', 'Please describe your problem', 1),
+          ])
+          # Generated username, invite, sticker, proxy and share links use SPlus host.
+          link_replacements = [
+              ("https://web.telegram.org/", "https://web.splus.ir/"),
+              ("https://getdesktop.telegram.org/", "https://splus.ir/"),
+              ("https://core.telegram.org/", "https://soroushplus.com/"),
+              ("https://ads.telegram.org", "https://splus.ir"),
+              ("https://translations.telegram.org/", "https://splus.ir/"),
+              ("https://telegram.org/", "https://splus.ir/"),
+              ("http://telegram.org/", "https://splus.ir/"),
+              ("https://telegram.org", "https://splus.ir"),
+              ("telegram.org/", "splus.ir/"),
+              ("https://telegram.me/", "https://splus.ir/"),
+              ("http://telegram.me/", "https://splus.ir/"),
+              ("https://telegram.dog/", "https://splus.ir/"),
+              ("http://telegram.dog/", "https://splus.ir/"),
+              ("https://t.me/", "https://splus.ir/"),
+              ("http://t.me/", "https://splus.ir/"),
+              ("t.me/", "splus.ir/"),
+          ]
+          def brand_value(value, name):
+              if name in ("ChannelUsername", "GroupUsername"):
+                  return value
+              if name == "OctoGramVersion":
+                  return "OctoSplus %1$s"
+              value = value.replace("Telegram Premium", "Soroush Plus Pro")
+              value = value.replace("TELEGRAM", "SOROUSH PLUS")
+              value = value.replace("Telegram", "Soroush Plus")
+              value = value.replace("OctoGram", "OctoSplus")
+              return value
+          for pattern in ["TMessagesProj/src/main/java/**/*.java", "TMessagesProj/src/main/java/**/*.kt"]:
+              for jf in root.glob(pattern):
+                  t = jf.read_text(encoding="utf-8", errors="ignore")
+                  old = t
+                  for before, after in link_replacements:
+                      t = t.replace(before, after)
+                  t = t.replace('"OctoGram"', '"OctoSplus"')
+                  if t != old:
+                      jf.write_text(t, encoding="utf-8")
+                      print("SPlus link/branding sweep in", jf)
+          for jf in root.glob("TMessagesProj/src/main/res/values*/strings*.xml"):
+              t = jf.read_text(encoding="utf-8", errors="ignore")
+              old = t
+              for before, after in link_replacements:
+                  t = t.replace(before, after)
+              def brand_string(m):
+                  return m.group(1) + brand_value(m.group(3), m.group(2)) + m.group(4)
+              t = re.sub(r'(<string\s+name="([^"]+)"[^>]*>)(.*?)(</string>)', brand_string, t, flags=re.S)
+              def brand_item(m):
+                  return m.group(1) + brand_value(m.group(2), "") + m.group(3)
+              t = re.sub(r'(<item\b[^>]*>)(.*?)(</item>)', brand_item, t, flags=re.S)
+              if t != old:
+                  jf.write_text(t, encoding="utf-8")
+                  print("SPlus branding sweep in", jf)
+          # Surface anything the sweep left behind for manual review.
+          # Comments and help text get rewritten too, that is deliberate:
+          # a leftover Telegram link in the UI is worse than a comment.
+          leftover = []
+          for pattern in ["TMessagesProj/src/main/java/**/*.java", "TMessagesProj/src/main/java/**/*.kt"]:
+              for jf in root.glob(pattern):
+                  if "telegram.org" in jf.read_text(encoding="utf-8", errors="ignore"):
+                      leftover.append(str(jf))
+          print("files still mentioning telegram.org after sweep", len(leftover), leftover[:20])
+          # AAPT rejects a string with several non-positional substitutions.
+          # Number them in order, which keeps the same argument order.
+          fmt_re = re.compile(r'%(?:(\d+)\$)?[-#+0]*\d*(?:\.\d+)?(?:[tT][a-zA-Z]|[sSdDfFeEgGxXoOcCbBaA%])')
+          def positionalize(text):
+              specs = [m for m in fmt_re.finditer(text) if not m.group(0).endswith('%')]
+              changed = 0
+              if specs:
+                  # Escape a bare literal percent, AAPT counts it as a
+                  # substitution next to a real one, like Korean 100%.
+                  out = []
+                  i = 0
+                  while i < len(text):
+                      if text[i] == '%':
+                          m = fmt_re.match(text, i)
+                          if m:
+                              out.append(m.group(0))
+                              i = m.end()
+                              continue
+                          out.append('%%')
+                          i += 1
+                          changed = 1
+                          continue
+                      out.append(text[i])
+                      i += 1
+                  text = ''.join(out)
+              if len(specs) < 2 or all(m.group(1) for m in specs):
+                  return text, changed
+              counter = [0]
+              def repl(m):
+                  if m.group(0).endswith('%') or m.group(1):
+                      return m.group(0)
+                  counter[0] += 1
+                  return '%' + str(counter[0]) + '$' + m.group(0)[1:]
+              return fmt_re.sub(repl, text), 1
+          fixed_strings = [0]
+          for pattern in ["TMessagesProj/src/main/res/values*/*.xml", "TMessagesProj_App/src/main/res/values*/*.xml"]:
+              for xf in root.glob(pattern):
+                  t = xf.read_text(encoding="utf-8", errors="ignore")
+                  def fix_element(m):
+                      if 'formatted="false"' in m.group(1):
+                          return m.group(0)
+                      inner, changed = positionalize(m.group(2))
+                      fixed_strings[0] += changed
+                      return m.group(1) + inner + m.group(3)
+                  t2 = re.sub(r'(<string\b[^>]*>)(.*?)(</string>)', fix_element, t, flags=re.S)
+                  t2 = re.sub(r'(<item\b[^>]*>)(.*?)(</item>)', fix_element, t2, flags=re.S)
+                  if t2 != t:
+                      xf.write_text(t2, encoding="utf-8")
+                      print("positional format strings fixed in", xf)
+          print("positional format strings fixed total", fixed_strings[0])
+          if fixed_strings[0] < 1:
+              sys.exit("FAILED no non-positional format strings found, AAPT fix not applied")
+          # SessionIconUtils references two drawables missing at this base.
+          # Add them as vectors so session icons keep their own glyphs.
+          drawable_dir = root / "TMessagesProj/src/main/res/drawable"
+          import subprocess
+          def session_drawable(name, fallback):
+              try:
+                  out = subprocess.run(["git", "show", "5793d8a62a291eae10a978ff2317f45cee29ab68:TMessagesProj/src/main/res/drawable/" + name], capture_output=True, text=True, timeout=30)
+                  if out.returncode == 0 and "<vector" in out.stdout:
+                      print("session drawable from upstream fix commit", name)
+                      return out.stdout
+              except Exception as e:
+                  print("session drawable fetch failed", name, e)
+              return fallback
+          (drawable_dir / "baseline_device_android_x_24.xml").write_text(session_drawable("baseline_device_android_x_24.xml", '''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FF000000"
+                  android:pathData="M17,1H7C5.9,1 5,1.9 5,3v18c0,1.1 0.9,2 2,2h10c1.1,0 2,-0.9 2,-2V3c0,-1.1 -0.9,-2 -2,-2zM17,19H7V5h10v14z"/>
+              <path android:fillColor="#FF000000"
+                  android:pathData="M9.4,8.6L10.8,7.2l1.2,1.2 1.2,-1.2 1.4,1.4L13.4,9.8l1.2,1.2 -1.4,1.4L12,11.2l-1.2,1.2 -1.4,-1.4 1.2,-1.2z"/>
+          </vector>
+          '''))
+          (drawable_dir / "baseline_octo_24.xml").write_text(session_drawable("baseline_octo_24.xml", '''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FF000000" android:fillType="evenOdd"
+                  android:pathData="M12,2C7.6,2 4,5.6 4,10v6.5c0,0.8 0.7,1.5 1.5,1.5 0.6,0 1,-0.3 1.3,-0.8l0.7,-1.2 0.7,1.2c0.3,0.5 0.7,0.8 1.3,0.8s1,-0.3 1.3,-0.8l0.7,-1.2 0.7,1.2c0.3,0.5 0.7,0.8 1.3,0.8s1,-0.3 1.3,-0.8l0.7,-1.2 0.7,1.2c0.3,0.5 0.7,0.8 1.3,0.8 0.8,0 1.5,-0.7 1.5,-1.5V10c0,-4.4 -3.6,-8 -8,-8zM9,10m-1.2,0a1.2,1.2 0,1 0,2.4 0a1.2,1.2 0,1 0,-2.4 0M15,10m-1.2,0a1.2,1.2 0,1 0,2.4 0a1.2,1.2 0,1 0,-2.4 0"/>
+          </vector>
+          '''))
+          print("session icon drawables added")
+          # Upstream has public classes in wrongly-cased filenames, which
+          # only compiles on case-insensitive filesystems. Rename to match.
+          public_type_re = re.compile(r'^public\s+(?:final\s+|abstract\s+|sealed\s+|non-sealed\s+|static\s+)*(?:class|interface|enum|record|@interface)\s+(\w+)', re.M)
+          renamed = 0
+          for jf in list(root.glob("TMessagesProj/src/main/java/**/*.java")):
+              m = public_type_re.search(jf.read_text(encoding="utf-8", errors="ignore"))
+              if m and jf.stem != m.group(1):
+                  target = jf.with_name(m.group(1) + ".java")
+                  if target.exists():
+                      sys.exit(f"FAILED cannot rename {jf} to {target}, target exists")
+                  jf.rename(target)
+                  renamed += 1
+                  print("renamed java file to match public class", jf.name, "->", target.name)
+          print("java files renamed total", renamed)
+          # Any other drawable referenced in code but missing from res gets a
+          # placeholder vector, so one missing asset cannot kill the build.
+          existing_drawables = set()
+          for pattern in ["TMessagesProj/src/main/res/drawable*/*", "TMessagesProj/src/main/res/mipmap*/*"]:
+              for df in root.glob(pattern):
+                  existing_drawables.add(df.name.split(".")[0])
+          for vf in root.glob("TMessagesProj/src/main/res/values*/*.xml"):
+              vt = vf.read_text(encoding="utf-8", errors="ignore")
+              existing_drawables.update(re.findall(r'<item\s+type="drawable"\s+name="(\w+)"', vt))
+          referenced = set()
+          for pattern in ["TMessagesProj/src/main/java/**/*.java", "TMessagesProj/src/main/java/**/*.kt"]:
+              for cf in root.glob(pattern):
+                  referenced.update(re.findall(r'(?<!android\.)(?<!\w)R\.drawable\.(\w+)', cf.read_text(encoding="utf-8", errors="ignore")))
+          placeholder = ('<?xml version="1.0" encoding="utf-8"?>\n'
+              '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+              '    android:width="24dp" android:height="24dp"\n'
+              '    android:viewportWidth="24" android:viewportHeight="24">\n'
+              '    <path android:fillColor="#FF000000"\n'
+              '        android:pathData="M12,2a10,10 0,1 0,0.001 0z"/>\n'
+              '</vector>\n')
+          created = 0
+          library_prefixes = ("abc_", "design_", "material_", "exo_", "androidx_", "com_google_", "firebase_", "google_", "play_", "cast_", "media3_", "common_google_", "gcm_", "fcm_")
+          for name in sorted(referenced - existing_drawables):
+              if name.startswith(library_prefixes):
+                  print("missing drawable left to library resources", name)
+                  continue
+              (drawable_dir / (name + ".xml")).write_text(placeholder)
+              created += 1
+              print("placeholder drawable created for missing reference", name)
+          print("placeholder drawables created total", created)
+          pathlib.Path("/tmp/octosplus-placeholder-count.txt").write_text(str(created))
+          # Feature parity: supported SPlus features stay on, Telegram-only
+          # services stay off, notifications use the persistent connection.
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java", [
+              (r'        BillingController\.getInstance\(\)\.startConnection\(\);', '        // OctoSplus: no Play billing, Pro purchase stays official.', 1),
+              (r'getBoolean\("keepAliveService", !ApplicationLoader\.hasPlayServices\)', 'getBoolean("keepAliveService", true)', 1),
+              (r'    private void initPushServices\(\) \{[\s\S]*?\n    \}\n\n    private static boolean checkPlayServices', '    private void initPushServices() {\n        // OctoSplus: SPlus has no FCM token path for this client.\n        // Notifications come from the persistent connection service.\n        SharedConfig.pushStringStatus = "__SPLUS_PERSISTENT_CONNECTION__";\n    }\n\n    private static boolean checkPlayServices', 1),
+          ])
+          compat = root / "TMessagesProj/src/main/java/org/telegram/messenger/Compat.java"
+          compat.write_text('''package org.telegram.messenger;
+
+          /** OctoSplus feature parity flags. See octosplus/FEATURES.md. */
+          public final class Compat {
+              private Compat() {}
+
+              public static final boolean STORIES = true;
+              public static final boolean REACTIONS = true;
+              public static final boolean POLLS = true;
+              public static final boolean STICKERS = true;
+              public static final boolean CUSTOM_EMOJI = false;
+              public static final boolean FORUM_TOPICS = true;
+              public static final boolean MULTI_ACCOUNT = true;
+              public static final boolean TWO_FACTOR = true;
+              public static final boolean BOTS = true;
+              public static final boolean MINI_APPS = true;
+              public static final boolean ADS_RENDER = true;
+              public static final boolean PRO_STATE = true;
+              public static final boolean MEDIA_UPLOAD = true;
+              public static final boolean MEDIA_DOWNLOAD = true;
+              public static final boolean LOCATION_SEND = true;
+
+              public static final boolean CALLS_TGCALLS = false;
+              public static final boolean FCM_PUSH = false;
+              public static final boolean PREMIUM_PURCHASE = false;
+              public static final boolean STARS = false;
+              public static final boolean GIFTS = false;
+              public static final boolean PAID_MEDIA = false;
+              public static final boolean BUSINESS = false;
+              public static final boolean BOOSTS_GIVEAWAYS = false;
+              public static final boolean PAYMENTS = false;
+              public static final boolean SECRET_CHATS = false;
+              public static final boolean NEARBY_PEOPLE = false;
+              public static final boolean PASSPORT = false;
+              public static final boolean TON_WALLET = false;
+              public static final boolean MTPROXY = false;
+              public static final boolean MESSAGE_EFFECTS = false;
+          }
+          ''', encoding="utf-8")
+          print("Compat.java installed")
+          # SPlus has no premium custom emoji. Hide emoji packs and
+          # emoji status data at the controller, keep parse/render of
+          # anything already inside received messages untouched.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java", [
+              (r"    public ArrayList<TLRPC\.TL_messages_stickerSet> getStickerSets\(int type\) \{\n",
+               "    public ArrayList<TLRPC.TL_messages_stickerSet> getStickerSets(int type) {\n"
+               "        if (!Compat.CUSTOM_EMOJI && (type == TYPE_EMOJIPACKS || type == TYPE_FEATURED_EMOJIPACKS)) {\n"
+               "            return new ArrayList<>();\n"
+               "        }\n"),
+              (r"    public ArrayList<TLRPC\.StickerSetCovered> getFeaturedEmojiSets\(\) \{\n",
+               "    public ArrayList<TLRPC.StickerSetCovered> getFeaturedEmojiSets() {\n"
+               "        if (!Compat.CUSTOM_EMOJI) {\n"
+               "            return new ArrayList<>();\n"
+               "        }\n"),
+              (r"    public void fetchEmojiStatuses\(int type, boolean cache\) \{\n",
+               "    public void fetchEmojiStatuses(int type, boolean cache) {\n"
+               "        if (!Compat.CUSTOM_EMOJI) {\n"
+               "            return;\n"
+               "        }\n"),
+          ])
+          # Profile and name colors: PeerColor already parses once
+          # User is fixed, and isPremium() reads currentUser.premium,
+          # which is the SPlus Pro flag, so Pro is the entitlement.
+          # Non-Pro gets an honest Pro message instead of the hidden
+          # Premium purchase sheet. Background premium emoji row is
+          # hidden while custom emoji are off, color grid stays.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java", [
+              (r"iconRow = rowCount\+\+;",
+               "iconRow = org.telegram.messenger.Compat.CUSTOM_EMOJI ? rowCount++ : -1;"),
+              (r"showDialog\(new PremiumFeatureBottomSheet\(PeerColorActivity\.this, PremiumPreviewFragment\.PREMIUM_FEATURE_NAME_COLOR, true\)\);",
+               "showDialog(new AlertDialog.Builder(getContext(), getResourceProvider()).setTitle(\"Soroush Plus Pro\").setMessage(\"Name and profile colors need Soroush Plus Pro on this account.\").setPositiveButton(LocaleController.getString(R.string.OK), null).create());"),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java", [
+              (r'if \(!getMessagesController\(\)\.premiumFeaturesBlocked\(\)\) \{\n                    premiumRow = rowCount\+\+;', 'if (false) {\n                    premiumRow = rowCount++;', 1),
+              (r'if \(getMessagesController\(\)\.starsPurchaseAvailable\(\) && \(StarsController\.getInstance\(currentAccount\)\.getBalance\(\) > 0 \|\| StarsController\.getInstance\(currentAccount\)\.hasTransactions\(\)\)\) \{\n                    starsRow = rowCount\+\+;', 'if (false) {\n                    starsRow = rowCount++;', 1),
+              (r'if \(!getMessagesController\(\)\.premiumFeaturesBlocked\(\)\) \{\n                    businessRow = rowCount\+\+;', 'if (false) {\n                    businessRow = rowCount++;', 1),
+              (r'if \(premiumRow >= -1 \|\| starsRow >= 0 \|\| businessRow >= 0\) \{\n                    premiumGiftingRow = rowCount\+\+;', 'if (false) {\n                    premiumGiftingRow = rowCount++;', 1),
+              (r'otherItem\.setSubItemShown\(start_secret_chat, !getMessagesController\(\)\.isUserPremiumBlocked\(userId\)\);', 'otherItem.setSubItemShown(start_secret_chat, false);', 3),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java", [
+              (r'\tpublic static long lastCallTime = 0;', '\tpublic static long lastCallTime = 0;\n\n\tprivate static void showSplusCallDialog(Activity activity) {\n\t\tif (activity == null) {\n\t\t\treturn;\n\t\t}\n\t\tnew AlertDialog.Builder(activity)\n\t\t\t\t.setTitle("OctoSplus calls")\n\t\t\t\t.setMessage("Soroush Plus calls use LiveKit. Native OctoSplus calls are not in this build yet. Use SPlus web for this call.")\n\t\t\t\t.setPositiveButton("Open SPlus web", (dialog, which) -> activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://web.splus.ir/"))))\n\t\t\t\t.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)\n\t\t\t\t.show();\n\t}', 1),
+              (r'public static void startCall\(TLRPC\.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC\.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed\) \{', 'public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity);\n\t\t\treturn;\n\t\t}', 1),
+              (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{', 'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity);\n\t\t\treturn;\n\t\t}', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
+              (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity")) {\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java", [
+              (r'            webView\.addJavascriptInterface\(new WebViewProxy\(\), "TelegramWebviewProxy"\);', '            webView.addJavascriptInterface(new WebViewProxy(), "TelegramWebviewProxy");\n            webView.addJavascriptInterface(new WebViewProxy(), "SoroushWebviewProxy");', 1),
+              (r'        evaluateJs\("window\.Telegram\.WebView\.receiveEvent\(\'" \+ event \+ "\', " \+ eventData \+ "\);", false\);', '        evaluateJs("if (window.Telegram && window.Telegram.WebView) { window.Telegram.WebView.receiveEvent(\'" + event + "\', " + eventData + "); } if (window.Soroush && window.Soroush.WebView) { window.Soroush.WebView.receiveEvent(\'" + event + "\', " + eventData + "); }", false);', 1),
+          ])
+          # Native code only for the ABI we ship, no x86 or 32-bit build risk.
+          # ccache is only a compiler cache. Upstream runs which ccache in
+          # getCCacheExecutable and throws if it is missing, which kills
+          # Gradle configuration on a runner without ccache. Make the
+          # probe fault tolerant and the cache optional. The workflow
+          # still installs ccache for speed.
+          edit("TMessagesProj/build.gradle", [
+              (r"(    defaultConfig \{\n)", r"\1        ndk {\n            abiFilters 'arm64-v8a'\n        }\n", 1),
+              (r"        def ccCacheRes = providers\.exec \{\n            commandLine 'which', 'ccache'\n        \}", "        def ccCacheRes = providers.exec {\n            commandLine 'which', 'ccache'\n            ignoreExitValue = true\n        }", 1),
+              (r'throw new Exception\("ccache not found"\)', 'println("ccache not found, building without it")', 1),
+          ])
+          # Debug build keeps the real package, arm64 only, OctoSplus filename
+          edit("TMessagesProj_App/build.gradle", [
+              (r'\s*applicationIdSuffix "\.beta"', "", 1),
+              (r"universalApk true", "universalApk false", 1),
+              (r"include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'", "include 'arm64-v8a'", 1),
+              (r"OctoGram-", "OctoSplus-", 1),
+          ])
+          # Dummy google-services matching our package
+          (root / "TMessagesProj_App/google-services.json").write_text(
+              '{"project_info":{"project_number":"000000000000","project_id":"octosplus-dummy","storage_bucket":"octosplus-dummy.appspot.com"},'
+              '"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000",'
+              '"android_client_info":{"package_name":"io.github.yazdaninfo.octosplus"}},"oauth_client":[],"api_key":[{"current_key":"dummy"}],'
+              '"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}')
+          print("ALL PATCHES APPLIED")
+          PY
+
+      - name: Verify patches
+        run: |
+          grep -m1 "int LAYER" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -qx '#define PFS_ENABLED 0' TMessagesProj/jni/tgnet/Defines.h
+          grep -q 'defaultPorts = new int32_t\[4\] {-1, -1, -1, -1}' TMessagesProj/jni/tgnet/Datacenter.h
+          grep -qx 'APP_VERSION_NAME=0.1.2' gradle.properties
+          grep -qx 'APP_VERSION_CODE=3' gradle.properties
+          test "$(grep -c '185.60.137.29", 8443, TcpAddressFlagStatic' TMessagesProj/jni/tgnet/ConnectionsManager.cpp)" = "1"
+          grep -q '{1, "185.60.137.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q '{2, "185.60.137.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q '{4, "185.60.137.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q '{6, "185.60.139.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q '{8, "185.60.137.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -Eq '\{(3|5), "185\.60\.' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q 'TcpAddressFlagDownload | TcpAddressFlagStatic' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q 'constructor = 0xe8069a50' TMessagesProj/jni/tgnet/ApiScheme.h
+          grep -q 'me_url_prefixes' TMessagesProj/jni/tgnet/ApiScheme.h
+          grep -q 'me_url_prefixes' TMessagesProj/jni/tgnet/ApiScheme.cpp
+          grep -q 'constructor = 0xe8069a50' TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q 'me_url_prefixes' TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          ! grep -q '0xcc1a241e' TMessagesProj/jni/tgnet/ApiScheme.h
+          ! grep -q '0xcc1a241e' TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q 'allowTestBackend = false' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          ! grep -q 'allowTestBackend = true' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          grep -q 'testBackend = false' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -q '10000 + currentDatacenter->datacenterId' TMessagesProj/jni/tgnet/Handshake.cpp
+          grep -q 'request->lang_pack = ""' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -q 'request->lang_pack = "android"' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -q 'request->flags |= 2' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q 'country = "IR"' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          grep -q 'country.equals(countryWithCode.shortname)' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          ! grep -q 'settings.allow_flashcall = simcardAvailable' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          ! grep -q 'settings.logout_tokens.add' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          ! grep -qi '0xb25898df208d2603' TMessagesProj/jni/tgnet/Handshake.cpp
+          ! grep -qi '0xd09d1d85de64fd85' TMessagesProj/jni/tgnet/Handshake.cpp
+          test "$(grep -c 'serverPublicKeys.emplace_back.*");' TMessagesProj/jni/tgnet/Handshake.cpp)" = "20"
+          test "$(grep -c 'serverPublicKeysFingerprints.push_back' TMessagesProj/jni/tgnet/Handshake.cpp)" = "20"
+          grep -m1 "APP_ID" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          grep "APP_PACKAGE" gradle.properties
+          grep -q "abiFilters 'arm64-v8a'" TMessagesProj/build.gradle
+          grep -q "ignoreExitValue = true" TMessagesProj/build.gradle
+          ! grep -q 'throw new Exception("ccache not found")' TMessagesProj/build.gradle
+          grep -q "regid == null || regid != null" TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+          ! grep -q "149.154" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -q 'im-server.splus.ir", 8443' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -R -Eq "apv3\.stel\.com|tapv3\.stel\.com" TMessagesProj/src/main/java/org/telegram
+          test "$(grep -c 'android:host="splus.ir"' TMessagesProj/src/main/AndroidManifest.xml)" = "2"
+          ! grep -Eq 'android:host="(t\.me|telegram\.me|telegram\.dog)"|android:scheme="tgb?"' TMessagesProj/src/main/AndroidManifest.xml
+          grep -q 'host.equals("splus.ir")' TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q 'path.startsWith("joingroup/")' TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q 'link.startsWith("https://splus.ir/")' TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
+          grep -q '"linkPrefix", "splus.ir"' TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+          ! grep -R -Eq 'https?://(t\.me|telegram\.me|telegram\.dog)/' TMessagesProj/src/main/java TMessagesProj/src/main/res/values*/strings.xml
+          grep -q "STORIES = true" TMessagesProj/src/main/java/org/telegram/messenger/Compat.java
+          grep -q "MINI_APPS = true" TMessagesProj/src/main/java/org/telegram/messenger/Compat.java
+          grep -q "__SPLUS_PERSISTENT_CONNECTION__" TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+          grep -q '"keepAliveService", true' TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+          ! grep -q "BillingController.getInstance().startConnection" TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+          grep -q "showSplusCallDialog" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          test "$(grep -c 'setSubItemShown(start_secret_chat, false)' TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java)" = "3"
+          grep -q 'octoName.equals("PremiumPreviewFragment")' TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+          grep -q '"SoroushWebviewProxy"' TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java
+          grep -q "window.Soroush.WebView.receiveEvent" TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java
+          test -f TMessagesProj/src/main/res/drawable/baseline_device_android_x_24.xml
+          test -f TMessagesProj/src/main/res/drawable/baseline_octo_24.xml
+          test "$(cat /tmp/octosplus-placeholder-count.txt)" = "4"
+          for cls in PremiumPreviewFragment StarsIntroActivity PeopleNearbyActivity PaymentFormActivity PassportActivity BoostsActivity CallLogActivity ContactsActivity; do
+            grep -R -q "class $cls" TMessagesProj/src/main/java || { echo "blocked fragment class missing, renamed upstream: $cls"; exit 1; }
+          done
+          grep -q "public static final int LAYER = 182;" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -qx "APP_PACKAGE=io.github.yazdaninfo.octosplus" gradle.properties
+          grep -q "public static int APP_ID = 1030400;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          grep -q "public static boolean USE_CLOUD_STRINGS = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          grep -q "public static boolean LOGS_ENABLED = true;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          grep -q '<string name="AppName">OctoSplus</string>' TMessagesProj/src/main/res/values/strings.xml
+          ! grep -q "applicationIdSuffix" TMessagesProj_App/build.gradle
+          grep -q '"package_name":"io.github.yazdaninfo.octosplus"' TMessagesProj_App/google-services.json
+          grep -Fq 'request->flags &= ~2;' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q "isClientActivated" TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java
+          grep -q "isClientActivated" TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
+          grep -q "isClientActivated" TMessagesProj/src/main/java/org/telegram/messenger/DownloadController.java
+          test -n "$(find TMessagesProj/src/main/java -name DestinationLanguageSettings.java)"
+          for ctor in 0xb54b5acf 0xb8ea86a9 0xb9c0639a 0x274db727 0xc577b5ad 0x594c64b5 0x2f5a5335 0x280d096f 0x72ccc23d 0x19c2f763 0x63c66506 0xa676a322 0x02dfaf58 0x86e18161 0x6ca9c2e9 0x0cde3739 0xa0fda762; do
+            grep -q "$ctor" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing SPlus constructor $ctor"; exit 1; }
+          done
+          grep -q "splus_user_type" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "class TL_userFull_splus" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "class TL_messageMediaPayment" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "class TL_inputPeerColorCollectible" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "class TL_peerColorCollectible" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "collectible_id" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          ! grep -Eq "0x983f9745|0x7852834e|0x25939651|0x4222fa74|0x29ee847a" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "CUSTOM_EMOJI = false" TMessagesProj/src/main/java/org/telegram/messenger/Compat.java
+          test "$(grep -c 'Compat.CUSTOM_EMOJI' TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java)" = "3"
+          grep -q "Compat.CUSTOM_EMOJI ? rowCount++" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+          grep -q "colorPickerRow = rowCount++" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+          grep -q "Soroush Plus Pro" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+          ! grep -q "new PremiumFeatureBottomSheet" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+          grep -q "return currentUser.premium;" TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
+          ! grep -R -q '"OctoGram"' TMessagesProj/src/main/java
+          python3 - <<'PYBRAND'
+          import pathlib, re, sys
+          bad = []
+          for xf in pathlib.Path(".").glob("TMessagesProj/src/main/res/values*/strings*.xml"):
+              t = xf.read_text(encoding="utf-8", errors="ignore")
+              for m in re.finditer(r'<string\s+name="([^"]+)"[^>]*>(.*?)</string>', t, re.S):
+                  if m.group(1) in ("ChannelUsername", "GroupUsername"):
+                      continue
+                  if "Telegram" in m.group(2) or "TELEGRAM" in m.group(2) or "OctoGram" in m.group(2):
+                      bad.append((str(xf), m.group(1)))
+              for m in re.finditer(r"<item\b[^>]*>(.*?)</item>", t, re.S):
+                  if "Telegram" in m.group(1) or "TELEGRAM" in m.group(1) or "OctoGram" in m.group(1):
+                      bad.append((str(xf), "item"))
+          print("branding leftovers in string values", bad[:20], "total", len(bad))
+          sys.exit(1 if bad else 0)
+          PYBRAND
+          grep -R -n "telegram\.org" TMessagesProj/src/main/java | head -20 || true
+          python3 - <<'PYEOF'
+          import base64, hashlib, pathlib, re, sys
+          pem = pathlib.Path("/tmp/octosplus-files/patches/splus-rsa-keys.pem").read_text()
+          keys = re.findall(r"-----BEGIN RSA PUBLIC KEY-----.*?-----END RSA PUBLIC KEY-----", pem, re.S)
+          def parse_der(der):
+              i = 1; l = der[i]; i += 1
+              if l & 0x80: i += l & 0x7f
+              vals = []
+              for _ in range(2):
+                  assert der[i] == 0x02; i += 1
+                  l = der[i]; i += 1
+                  if l & 0x80:
+                      n = l & 0x7f; l = int.from_bytes(der[i:i+n], "big"); i += n
+                  vals.append(der[i:i+l]); i += l
+              return vals
+          def tl_bytes(b):
+              if b and b[0] == 0: b = b[1:]
+              out = (bytes([len(b)]) + b) if len(b) < 254 else (b"\xfe" + len(b).to_bytes(3, "little") + b)
+              while len(out) % 4: out += b"\x00"
+              return out
+          want = []
+          for k in keys:
+              n, e = parse_der(base64.b64decode("".join(k.splitlines()[1:-1])))
+              want.append(int.from_bytes(hashlib.sha1(tl_bytes(n) + tl_bytes(e)).digest()[-8:], "little"))
+          cpp = pathlib.Path("TMessagesProj/jni/tgnet/Handshake.cpp").read_text(encoding="utf-8", errors="ignore")
+          got = [int(x, 16) for x in re.findall(r"serverPublicKeysFingerprints\.push_back\(0x([0-9a-f]+)\)", cpp)]
+          print("RSA fingerprints pem", len(want), "cpp", len(got), "match", want == got)
+          sys.exit(0 if want == got and len(want) == 20 else 1)
+          PYEOF
+
+      - name: Stop after inspect
+        if: inputs.mode == 'inspect'
+        run: echo "Inspect mode, patches applied clean, not compiling."
+
+      - name: Set up JDK 17
+        if: inputs.mode == 'build'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install SDK, NDK, cmake, ccache
+        if: inputs.mode == 'build'
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$SDK_ROOT/tools/bin/sdkmanager"; fi
+          test -x "$SDKMANAGER"
+          # TMessagesProj/build.gradle probes which ccache during Gradle
+          # configuration. Install it so the probe succeeds and native
+          # compilation uses the cache.
+          if ! command -v ccache >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ccache
+          fi
+          command -v ccache
+          ccache --version | head -1
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
+          printf 'sdk.dir=%s\nMAPS_API_KEY=dummy\n' "$SDK_ROOT" > local.properties
+
+      - name: Cache Gradle
+        if: inputs.mode == 'build'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: octosplus-gradle-${{ hashFiles('**/*.gradle', 'gradle.properties') }}
+          restore-keys: octosplus-gradle-
+
+      - name: Compile arm64 debug APK
+        if: inputs.mode == 'build'
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew :TMessagesProj_App:assembleDebug --no-configuration-cache --stacktrace 2>&1 | tee build.log
+          APK_COUNT="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' | wc -l)"
+          test "$APK_COUNT" = "1"
+          APK="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' -print -quit)"
+          test -n "$APK"
+          ls -lh "$APK"
+          python3 - "$APK" <<'PY'
+          import json, pathlib, re, sys, zipfile
+          apk = pathlib.Path(sys.argv[1])
+          props = dict(line.split("=", 1) for line in pathlib.Path("gradle.properties").read_text().splitlines() if "=" in line)
+          def sdk_value(name, fallback):
+              for gradle in ["TMessagesProj_App/build.gradle", "TMessagesProj/build.gradle"]:
+                  m = re.search(name + r"(?:Version)?\s*=?\s*(\d+)", pathlib.Path(gradle).read_text(encoding="utf-8", errors="ignore"))
+                  if m:
+                      return int(m.group(1))
+              return fallback
+          # compileSdk is 34, targetSdk at the pinned base is 33.
+          # info.json carries target and min, derived, not compile.
+          info = {
+              "apkm_version": 5,
+              "apk_title": "OctoSplus",
+              "release_version": props.get("APP_VERSION_NAME", "0.1.2").strip(),
+              "version_code": int(props.get("APP_VERSION_CODE", "3").strip()) * 10 + 5,
+              "package_name": props.get("APP_PACKAGE", "io.github.yazdaninfo.octosplus").strip(),
+              "min_api": sdk_value("minSdk", 21),
+              "target_api": sdk_value("targetSdk", 33),
+              "arches": ["arm64-v8a"],
+          }
+          print("APKM info", info)
+          apkm = pathlib.Path("OctoSplus.apkm")
+          with zipfile.ZipFile(apkm, "w", zipfile.ZIP_DEFLATED) as z:
+              z.write(apk, "base.apk")
+              z.writestr("info.json", json.dumps(info))
+          print("APKM created", apkm, apkm.stat().st_size)
+          PY
+          ls -lh OctoSplus.apkm
+
+      - name: Upload APK and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OctoSplus-apk
+          path: |
+            TMessagesProj_App/build/outputs/apk/**/*.apk
+            OctoSplus.apkm
+            build.log
+          if-no-files-found: warn
