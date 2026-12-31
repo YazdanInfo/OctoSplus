@@ -441,6 +441,27 @@ jobs:
                   (r"if \(\(flags & 8192\) != 0\) \{\s+send_as\.serializeToStream\(stream\);\s+\}\s+if \(\(flags & 131072\) != 0\) \{\s+quick_reply_shortcut\.serializeToStream\(stream\);\s+\}\s+if \(\(flags & 262144\) != 0\) \{\s+stream\.writeInt64\(effect\);\s+\}",
                    "if ((flags & 8192) != 0) {\n\n                send_as.serializeToStream(stream);\n\n            }"),
               ])
+          # Edit and forward: pinned constructors 0xdfd14005 and
+          # 0xd5039208 are not SPlus constructors, server answers
+          # BAD_REQUEST. SPlus editMessage is 0x48f71778 and
+          # forwardMessages is 0xc661bbc4, same flags and field order,
+          # no quick reply tail on either.
+          edit_class("public static class TL_messages_editMessage extends TLObject {", [
+              (r"public static final int constructor = 0xdfd14005;",
+               "public static final int constructor = 0x48f71778;"),
+              (r"stream\.writeInt32\(flags\);",
+               "flags &= ~131072;\n\n            stream.writeInt32(flags);"),
+              (r"if \(\(flags & 131072\) != 0\) \{\s+stream\.writeInt32\(quick_reply_shortcut_id\);\s+\}",
+               ""),
+          ])
+          edit_class("public static class TL_messages_forwardMessages extends TLObject {", [
+              (r"public static final int constructor = 0xd5039208;",
+               "public static final int constructor = 0xc661bbc4;"),
+              (r"stream\.writeInt32\(flags\);",
+               "flags &= ~131072;\n\n            stream.writeInt32(flags);"),
+              (r"if \(\(flags & 131072\) != 0\) \{\s+quick_reply_shortcut\.serializeToStream\(stream\);\s+\}",
+               ""),
+          ])
           # getDifference: SPlus wire order flags, pts, pts_limit flag2,
           # pts_total_limit flag1, date, qts, qts_limit flag4.
           edit_class("public static class TL_updates_getDifference extends TLObject {", [
@@ -2403,7 +2424,7 @@ jobs:
           grep -q "isClientActivated" TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
           grep -q "isClientActivated" TMessagesProj/src/main/java/org/telegram/messenger/DownloadController.java
           test -n "$(find TMessagesProj/src/main/java -name DestinationLanguageSettings.java)"
-          for ctor in 0xb54b5acf 0xb8ea86a9 0xb9c0639a 0x274db727 0xc577b5ad 0x594c64b5 0x2f5a5335 0x280d096f 0x72ccc23d 0x19c2f763 0x63c66506 0xa676a322 0x02dfaf58 0x86e18161 0x6ca9c2e9 0x0cde3739 0xa0fda762; do
+          for ctor in 0xb54b5acf 0xb8ea86a9 0xb9c0639a 0x274db727 0xc577b5ad 0x594c64b5 0x2f5a5335 0x280d096f 0x72ccc23d 0x19c2f763 0x63c66506 0xa676a322 0x02dfaf58 0x86e18161 0x6ca9c2e9 0x0cde3739 0xa0fda762 0x48f71778 0xc661bbc4; do
             grep -q "$ctor" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing SPlus constructor $ctor"; exit 1; }
           done
           grep -q "splus_user_type" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
@@ -2412,7 +2433,7 @@ jobs:
           grep -q "class TL_inputPeerColorCollectible" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -q "class TL_peerColorCollectible" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -q "collectible_id" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
-          ! grep -Eq "0x983f9745|0x7852834e|0x25939651|0x4222fa74|0x29ee847a" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          ! grep -Eq "0x983f9745|0x7852834e|0x25939651|0x4222fa74|0x29ee847a|0xdfd14005|0xd5039208" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -q "CUSTOM_EMOJI = false" TMessagesProj/src/main/java/org/telegram/messenger/Compat.java
           test "$(grep -c 'Compat.CUSTOM_EMOJI' TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java)" = "3"
           grep -q "Compat.CUSTOM_EMOJI ? rowCount++" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
