@@ -239,21 +239,28 @@ jobs:
           print("TL_config java constructor at", cfg_at)
           if cfg_at >= 0:
               print(tlrpc_text[max(0, cfg_at - 200):cfg_at + 1200])
+          read_at = tlrpc_text.find("me_url_prefix = stream")
+          print("TL_config java read at", read_at)
+          if read_at >= 0:
+              print(tlrpc_text[read_at - 200:read_at + 800])
           edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java", [
               (r"public static final int constructor = 0xcc1a241e;",
                "public static final int constructor = 0xe8069a50;"),
               (r"public String me_url_prefix;",
                "public String me_url_prefix;\n        public ArrayList<String> me_url_prefixes = new ArrayList<>();"),
-              (r"me_url_prefix = stream\.readString\(error\);",
-               "me_url_prefix = stream.readString(error);\n"
-               "            int prefixesMagic = stream.readInt32(error);\n"
+              (r"me_url_prefix = stream\.readString\(exception\);",
+               "me_url_prefix = stream.readString(exception);\n"
+               "            int prefixesMagic = stream.readInt32(exception);\n"
                "            if (prefixesMagic != 0x1cb5c415) {\n"
-               "                error[0] = true;\n"
-               "                return;\n"
+               "                if (exception) {\n"
+               "                    throw new RuntimeException(String.format(\"wrong Vector magic, got %x\", prefixesMagic));\n"
+               "                } else {\n"
+               "                    return;\n"
+               "                }\n"
                "            }\n"
-               "            int prefixesCount = stream.readInt32(error);\n"
+               "            int prefixesCount = stream.readInt32(exception);\n"
                "            for (int a = 0; a < prefixesCount; a++) {\n"
-               "                me_url_prefixes.add(stream.readString(error));\n"
+               "                me_url_prefixes.add(stream.readString(exception));\n"
                "            }"),
               (r"stream\.writeString\(me_url_prefix\);",
                "stream.writeString(me_url_prefix);\n"
