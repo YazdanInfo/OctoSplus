@@ -32,7 +32,7 @@ Status meanings:
 | Sponsored messages | Verify | Render tolerantly. OctoSplus adds no ads of its own. |
 | SPlus Pro state | Verify | Mirror server premium state, badge and limits. Hide purchase and upsell. |
 | Notifications | Interim | No FCM path. Persistent connection service defaults on. |
-| Voice and video calls, group calls, meet links | Native gap | SPlus uses LiveKit, base uses tgcalls. Needs LiveKit SDK and call signaling. |
+| Voice and video calls, group calls, meet links | Native, device proof pending | LiveKit 2.10.0 conference join in app, meet link is invitation and fallback only. Incoming ringing not mapped yet. See CALLS.md. |
 | Live streams and voice chats | Native gap | Treat with LiveKit call work, do not send tgcalls methods blindly. |
 | Vitrin, Postchin, Timeline, Bebino, Cinema, TV | Interim | Open SPlus web until native service APIs are mapped. |
 | Wallet, bills, payments, shop, monetization | Interim | Open SPlus web. Never fake checkout inside OctoSplus. |

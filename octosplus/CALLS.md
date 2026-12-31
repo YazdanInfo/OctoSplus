@@ -51,29 +51,59 @@ push, which is not mapped yet. Incoming-call ringing inside OctoSplus
 needs a live capture: start a call to the account from the official
 app and read the updates in logs.
 
-## What this build does (interim, honest)
+## What this build does (native, device proof pending)
 
 - TLRPC conference types and requests above are added, including the
   three conference updates in Update dispatch, so conference updates
   parse instead of breaking update processing.
-- Call buttons (1:1 and group) show a dialog, then on Start call:
-  createConferenceCall version "1.0.0" with the chat or user name,
-  send "Soroush Plus call: https://splus.ir/meet/<slug>" to that chat,
-  and open the meet link in a chooser so the user joins in the
-  official app or browser. Server errors are shown as a toast.
-- No fake ringing, no tgcalls, no pretend native call UI.
+- Call buttons (1:1 and group) show a confirm dialog, then on Start
+  call: createConferenceCall version "1.0.0" with the chat or user
+  name, send "Soroush Plus call: https://splus.ir/meet/<slug>" to
+  that chat, resolve the slug, joinConferenceCall, scan the returned
+  Updates for updateConferenceCallConnection url and token, and open
+  the native call screen. The meet link is only the invitation
+  transport for the other side.
+- Meet links opened in OctoSplus (deep link, and in-chat tap if it
+  routes through LaunchActivity) resolve and join natively the same
+  way. Logged-out taps get a toast and the login flow continues.
+- Native call screen: SplusCallActivity plus SplusCallService
+  foreground service, LiveKit Room connect with the url and token,
+  mic and camera publish, one remote video tile plus local preview,
+  mute, camera, speaker and leave controls, runtime permission flow
+  (mic required, camera optional), leaveConferenceCall on leave.
+  The url and token are never logged.
+- Meet link fallback stays: if resolve, join, the connection update
+  or Room connect fails, a dialog offers opening the meet link in
+  the official app or browser instead. It is a fallback, not the
+  call flow.
+- No fake ringing, no tgcalls. Incoming-call ringing is still not
+  mapped: no ringing update is in evidence, so nothing rings until
+  a live capture from an official-app call shows how incoming
+  conferences surface.
 
-## Native LiveKit, remaining steps
+## Native LiveKit SDK choice
 
-Not safe in one pass without device proof: LiveKit Android SDK
-dependency version compatible with compileSdk 34, Kotlin 1.9 and
-Java 17, APK size and arm64 WebRTC libs, a call Activity with mic and
-camera permission flow, foreground service and audio routing,
-resolve plus join wiring to Room connect with the url and token,
-participant rendering, mute and camera toggles, leave and discard,
-and incoming-call detection from updates. The signaling half is now
-in the app, so the native step is SDK plus UI only.
+LiveKit Android 2.10.0 plus explicit kotlinx-coroutines-android
+1.6.0. 2.10.0 is the newest release that fits the pinned build
+(compileSdk 34, Kotlin 1.9, Java 17, minSdk 21); 2.11.0 and newer
+need compileSdk 35 by AAR metadata. The official APK bundles
+2.22.0, and both default to LiveKit protocol v13, so the older
+client should speak to the same server. If 2.10.0 joins but media
+misbehaves, fallback is compileSdk 35 plus 2.22.0. Expect the arm64
+APK to grow roughly 6 to 10 MB; the build log lists the APK size
+and greps the APK for liblkjingle to prove the native lib shipped.
+
+Known v1 limits: one remote video renderer (last subscribed wins in
+group calls), no incoming ringing, no screen share, no
+discard-for-everyone button, no PiP, no participant list UI.
+
+Remaining proof is device only: build green, 1:1 voice and video
+against the official app both directions, meet link tap in chat
+and from outside, group call, permission denied paths, background
+during call, release (R8) smoke, and a log check that no url or
+token appears. Join version string "1.0.0" comes from the web
+client; if join errors, the official app version string is next.
 
 WebView route: web.splus.ir needs its own login session, the app
 session does not transfer, so in-app WebView calling would ask for a
-second login. The meet link chooser avoids that.
+second login. Native join avoids that.

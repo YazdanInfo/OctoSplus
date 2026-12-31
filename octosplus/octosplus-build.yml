@@ -2693,7 +2693,7 @@ jobs:
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
               (r'                                    Matcher prefixMatcher = PREFIX_T_ME_PATTERN\.matcher\(host\);\n                                    boolean isPrefix = prefixMatcher\.find\(\);\n                                    if \(host\.equals\("telegram\.me"\) \|\| host\.equals\("t\.me"\) \|\| host\.equals\("telegram\.dog"\) \|\| isPrefix\) \{\n                                        if \(isPrefix\) \{\n                                            data = Uri\.parse\("https://t\.me/" \+ prefixMatcher\.group\(1\) \+ \(TextUtils\.isEmpty\(data\.getPath\(\)\) \? "" : data\.getPath\(\)\) \+ \(TextUtils\.isEmpty\(data\.getQuery\(\)\) \? "" : "\?" \+ data\.getQuery\(\)\)\);\n                                        \}\n', '                                    if (host.equals("splus.ir")) {\n', 1),
-              (r'                                            \} else if \(path\.startsWith\("joinchat/"\)\) \{\n                                                group = path\.replace\("joinchat/", ""\);', '                                            } else if (path.startsWith("joingroup/")) {\n                                                group = path.replace("joingroup/", "");\n                                            } else if (path.startsWith("meet/")) {\n                                                unsupportedUrl = path;\n                                            } else if (path.startsWith("joinchat/")) {\n                                                group = path.replace("joinchat/", "");', 1),
+              (r'                                            \} else if \(path\.startsWith\("joinchat/"\)\) \{\n                                                group = path\.replace\("joinchat/", ""\);', '                                            } else if (path.startsWith("joingroup/")) {\n                                                group = path.replace("joingroup/", "");\n                                            } else if (path.startsWith("meet/")) {\n                                                VoIPHelper.joinSplusMeetLink(this, AccountInstance.getInstance(intentAccount[0]), path.substring("meet/".length()));\n                                            } else if (path.startsWith("joinchat/")) {\n                                                group = path.replace("joinchat/", "");', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java", [
               (r'link\.startsWith\("t\.me/"\)\) \{\n            return link\.substring\(5\);', 'link.startsWith("splus.ir/")) {\n            return link.substring(9);', 1),
@@ -3002,11 +3002,623 @@ jobs:
               (r'if \(premiumRow >= -1 \|\| starsRow >= 0 \|\| businessRow >= 0\) \{\n                    premiumGiftingRow = rowCount\+\+;', 'if (false) {\n                    premiumGiftingRow = rowCount++;', 1),
               (r'otherItem\.setSubItemShown\(start_secret_chat, !getMessagesController\(\)\.isUserPremiumBlocked\(userId\)\);', 'otherItem.setSubItemShown(start_secret_chat, false);', 3),
           ])
-          edit("TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java", [
-              (r'\tpublic static long lastCallTime = 0;', '\tpublic static long lastCallTime = 0;\n\n\tprivate static void showSplusCallDialog(Activity activity, AccountInstance accountInstance, long dialogId, String title) {\n\t\tif (activity == null || accountInstance == null) {\n\t\t\treturn;\n\t\t}\n\t\tnew AlertDialog.Builder(activity)\n\t\t\t\t.setTitle("Soroush Plus call")\n\t\t\t\t.setMessage("Native OctoSplus calls are not in this build yet. Start a Soroush Plus conference instead: a meet link is created, sent to this chat, and opened so you can join. The other side taps the link to join.")\n\t\t\t\t.setPositiveButton("Start call", (dialog, which) -> startSplusConferenceCall(activity, accountInstance, dialogId, title))\n\t\t\t\t.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)\n\t\t\t\t.show();\n\t}\n\n\tprivate static void startSplusConferenceCall(Activity activity, AccountInstance accountInstance, long dialogId, String title) {\n\t\tTLRPC.TL_conference_createConferenceCall req = new TLRPC.TL_conference_createConferenceCall();\n\t\treq.version = "1.0.0";\n\t\treq.random_id = new java.util.Random().nextLong();\n\t\treq.name = title;\n\t\tConnectionsManager.getInstance(accountInstance.getCurrentAccount()).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {\n\t\t\tif (error != null || !(response instanceof TLRPC.TL_conferenceCreated)) {\n\t\t\t\tToast.makeText(activity, error != null ? error.text : "Could not create Soroush Plus call", Toast.LENGTH_LONG).show();\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tString meetLink = "https://splus.ir/meet/" + ((TLRPC.TL_conferenceCreated) response).slug;\n\t\t\tif (dialogId != 0) {\n\t\t\t\tSendMessagesHelper.getInstance(accountInstance.getCurrentAccount()).sendMessage(SendMessagesHelper.SendMessageParams.of("Soroush Plus call: " + meetLink, dialogId));\n\t\t\t}\n\t\t\tIntent view = new Intent(Intent.ACTION_VIEW, Uri.parse(meetLink));\n\t\t\tactivity.startActivity(Intent.createChooser(view, "Join Soroush Plus call"));\n\t\t}));\n\t}', 1),
-              (r'public static void startCall\(TLRPC\.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC\.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed\) \{', 'public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity, accountInstance, user != null ? user.id : 0, user != null ? user.first_name : null);\n\t\t\treturn;\n\t\t}', 1),
-              (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{', 'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity, accountInstance, chat != null ? -chat.id : 0, chat != null ? chat.title : null);\n\t\t\treturn;\n\t\t}', 1),
+          # Call buttons and meet links join natively: create, send
+          # the meet link, resolve, join, scan Updates for the
+          # LiveKit url/token, open SplusCallActivity. The meet
+          # link chooser stays only as fallback when native join
+          # fails. No fake ringing: no incoming update is mapped.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java", [
+              (r'\tpublic static long lastCallTime = 0;',
+               '''\tpublic static long lastCallTime = 0;
+
+              private static void showSplusCallDialog(Activity activity, AccountInstance accountInstance, long dialogId, String title, boolean video) {
+                  if (activity == null || accountInstance == null) {
+                      return;
+                  }
+                  new AlertDialog.Builder(activity)
+                          .setTitle("Soroush Plus call")
+                          .setMessage("Start a native Soroush Plus call? A meet link is sent to this chat so the other side can join.")
+                          .setPositiveButton("Start call", (dialog, which) -> startSplusConferenceCall(activity, accountInstance, dialogId, title, video))
+                          .setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)
+                          .show();
+              }
+
+              private static void startSplusConferenceCall(Activity activity, AccountInstance accountInstance, long dialogId, String title, boolean video) {
+                  TLRPC.TL_conference_createConferenceCall req = new TLRPC.TL_conference_createConferenceCall();
+                  req.version = "1.0.0";
+                  req.random_id = new java.util.Random().nextLong();
+                  req.name = title;
+                  ConnectionsManager.getInstance(accountInstance.getCurrentAccount()).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                      if (error != null || !(response instanceof TLRPC.TL_conferenceCreated)) {
+                          Toast.makeText(activity, error != null ? error.text : "Could not create Soroush Plus call", Toast.LENGTH_LONG).show();
+                          return;
+                      }
+                      String slug = ((TLRPC.TL_conferenceCreated) response).slug;
+                      if (slug == null || slug.isEmpty()) {
+                          Toast.makeText(activity, "Could not create Soroush Plus call", Toast.LENGTH_LONG).show();
+                          return;
+                      }
+                      String meetLink = "https://splus.ir/meet/" + slug;
+                      if (dialogId != 0) {
+                          SendMessagesHelper.getInstance(accountInstance.getCurrentAccount()).sendMessage(SendMessagesHelper.SendMessageParams.of("Soroush Plus call: " + meetLink, dialogId));
+                      }
+                      joinSplusConference(activity, accountInstance, slug, title, video);
+                  }));
+              }
+
+              public static void joinSplusMeetLink(Activity activity, AccountInstance accountInstance, String slug) {
+                  if (activity == null || accountInstance == null || slug == null) {
+                      return;
+                  }
+                  String cleanSlug = slug.trim();
+                  int cut = cleanSlug.length();
+                  int slash = cleanSlug.indexOf('/');
+                  if (slash >= 0 && slash < cut) {
+                      cut = slash;
+                  }
+                  int query = cleanSlug.indexOf('?');
+                  if (query >= 0 && query < cut) {
+                      cut = query;
+                  }
+                  int fragment = cleanSlug.indexOf('#');
+                  if (fragment >= 0 && fragment < cut) {
+                      cut = fragment;
+                  }
+                  cleanSlug = cleanSlug.substring(0, cut);
+                  if (cleanSlug.isEmpty()) {
+                      return;
+                  }
+                  if (!UserConfig.getInstance(accountInstance.getCurrentAccount()).isClientActivated()) {
+                      Toast.makeText(activity, "Log in first to join this call", Toast.LENGTH_LONG).show();
+                      return;
+                  }
+                  joinSplusConference(activity, accountInstance, cleanSlug, "Soroush Plus call", true);
+              }
+
+              private static void showSplusMeetFallback(Activity activity, String slug, String message) {
+                  if (activity == null || slug == null || slug.isEmpty()) {
+                      if (activity != null) {
+                          Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                      }
+                      return;
+                  }
+                  String meetLink = "https://splus.ir/meet/" + slug;
+                  new AlertDialog.Builder(activity)
+                          .setTitle("Soroush Plus call")
+                          .setMessage(message + "\\n\\nOpen the meet link instead?")
+                          .setPositiveButton("Open link", (dialog, which) -> {
+                              Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(meetLink));
+                              activity.startActivity(Intent.createChooser(view, "Join Soroush Plus call"));
+                          })
+                          .setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)
+                          .show();
+              }
+
+              private static void joinSplusConference(Activity activity, AccountInstance accountInstance, String slug, String title, boolean video) {
+                  int account = accountInstance.getCurrentAccount();
+                  TLRPC.TL_conference_resolveConferenceCall resolve = new TLRPC.TL_conference_resolveConferenceCall();
+                  resolve.slug = slug;
+                  ConnectionsManager.getInstance(account).sendRequest(resolve, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                      if (error != null || !(response instanceof TLRPC.TL_conference_ConferenceCall)) {
+                          showSplusMeetFallback(activity, slug, error != null ? error.text : "Could not find this call");
+                          return;
+                      }
+                      TLRPC.TL_conferenceCall conference = ((TLRPC.TL_conference_ConferenceCall) response).conference;
+                      if (conference == null) {
+                          showSplusMeetFallback(activity, slug, "Could not find this call");
+                          return;
+                      }
+                      TLRPC.TL_conference_joinConferenceCall join = new TLRPC.TL_conference_joinConferenceCall();
+                      join.version = "1.0.0";
+                      join.conference = new TLRPC.TL_inputConferenceCall();
+                      join.conference.id = conference.id;
+                      join.conference.access_hash = conference.access_hash;
+                      ConnectionsManager.getInstance(account).sendRequest(join, (joinResponse, joinError) -> AndroidUtilities.runOnUIThread(() -> {
+                          if (joinError != null) {
+                              showSplusMeetFallback(activity, slug, joinError.text);
+                              return;
+                          }
+                          String url = null;
+                          String token = null;
+                          if (joinResponse instanceof TLRPC.Updates) {
+                              for (TLRPC.Update update : ((TLRPC.Updates) joinResponse).updates) {
+                                  if (update instanceof TLRPC.TL_updateConferenceCallConnection) {
+                                      url = ((TLRPC.TL_updateConferenceCallConnection) update).url;
+                                      token = ((TLRPC.TL_updateConferenceCallConnection) update).token;
+                                  }
+                              }
+                          }
+                          if (url == null || url.isEmpty() || token == null || token.isEmpty()) {
+                              showSplusMeetFallback(activity, slug, "Call server did not return a connection");
+                              return;
+                          }
+                          Intent intent = new Intent(activity, org.telegram.ui.SplusCallActivity.class);
+                          intent.putExtra("url", url);
+                          intent.putExtra("token", token);
+                          intent.putExtra("slug", slug);
+                          intent.putExtra("conference_id", conference.id);
+                          intent.putExtra("access_hash", conference.access_hash);
+                          intent.putExtra("account", account);
+                          intent.putExtra("title", title != null ? title : "Soroush Plus call");
+                          intent.putExtra("video", video);
+                          activity.startActivity(intent);
+                      }));
+                  }));
+              }
+              '''),
+              (r'public static void startCall\(TLRPC\.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC\.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed\) \{',
+               'public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed) {\n'
+               '\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n'
+               '\t\t\tshowSplusCallDialog(activity, accountInstance, user != null ? user.id : 0, user != null ? user.first_name : null, videoCall);\n'
+               '\t\t\treturn;\n'
+               '\t\t}'),
+              (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{',
+               'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n'
+               '\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n'
+               '\t\t\tshowSplusCallDialog(activity, accountInstance, chat != null ? -chat.id : 0, chat != null ? chat.title : null, true);\n'
+               '\t\t\treturn;\n'
+               '\t\t}'),
           ])
+          # Native calls: LiveKit 2.10.0 is the newest SDK that fits
+          # compileSdk 34 (2.11.0+ needs 35, AAR metadata). Protocol
+          # v13 matches the official app client. Coroutines explicit
+          # because LiveKit exposes it runtime-only and the call
+          # Activity uses launch/Dispatchers. See octosplus/CALLS.md.
+          edit_exact("TMessagesProj/build.gradle", [
+              (r"    implementation 'com\.google\.android\.play:integrity:1\.3\.0'",
+               "    implementation 'com.google.android.play:integrity:1.3.0'\n"
+               "    implementation 'io.livekit:livekit-android:2.10.0'\n"
+               "    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.0'"),
+          ])
+          # Native call screen: Activity plus foreground service in
+          # one Kotlin file (Room connect and track toggles are
+          # suspend functions). Manifest gets the typed foreground
+          # service permissions and both components. RECORD_AUDIO
+          # and CAMERA are already declared, do not duplicate.
+          edit_exact("TMessagesProj/src/main/AndroidManifest.xml", [
+              (r'<uses-permission android:name="android\.permission\.FOREGROUND_SERVICE" />',
+               '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
+               '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />\n'
+               '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />\n'
+               '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />'),
+              (r'        <activity android:name="org\.telegram\.ui\.VoIPPermissionActivity"',
+               '        <activity android:name="org.telegram.ui.SplusCallActivity"\n'
+               '            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"\n'
+               '            android:excludeFromRecents="false"\n'
+               '            android:exported="false"\n'
+               '            android:launchMode="singleTop"\n'
+               '            android:theme="@android:style/Theme.Material.NoActionBar" />\n'
+               '        <service android:name="org.telegram.ui.SplusCallService"\n'
+               '            android:enabled="true"\n'
+               '            android:exported="false"\n'
+               '            android:foregroundServiceType="microphone|camera|phoneCall"\n'
+               '            android:stopWithTask="false" />\n'
+               '        <activity android:name="org.telegram.ui.VoIPPermissionActivity"'),
+          ])
+          call_activity = root / "TMessagesProj/src/main/java/org/telegram/ui/SplusCallActivity.kt"
+          call_activity.write_text('''package org.telegram.ui
+
+          import android.Manifest
+          import android.app.Activity
+          import android.app.AlertDialog
+          import android.app.Notification
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.app.Service
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.content.pm.ServiceInfo
+          import android.graphics.Color
+          import android.net.Uri
+          import android.os.Build
+          import android.os.Bundle
+          import android.os.IBinder
+          import android.view.Gravity
+          import android.view.View
+          import android.view.ViewGroup
+          import android.view.WindowManager
+          import android.widget.Button
+          import android.widget.FrameLayout
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          import android.widget.Toast
+          import androidx.core.app.ActivityCompat
+          import androidx.core.content.ContextCompat
+          import com.twilio.audioswitch.AudioDevice
+          import io.livekit.android.LiveKit
+          import io.livekit.android.audio.AudioSwitchHandler
+          import io.livekit.android.events.RoomEvent
+          import io.livekit.android.room.Room
+          import io.livekit.android.room.track.Track
+          import io.livekit.android.room.track.VideoTrack
+          import kotlinx.coroutines.CoroutineScope
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.SupervisorJob
+          import kotlinx.coroutines.cancel
+          import kotlinx.coroutines.launch
+          import livekit.org.webrtc.RendererCommon
+          import livekit.org.webrtc.SurfaceViewRenderer
+          import org.telegram.tgnet.ConnectionsManager
+          import org.telegram.tgnet.TLRPC
+
+          class SplusCallActivity : Activity() {
+
+              private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+              private var room: Room? = null
+              private var remoteTrack: VideoTrack? = null
+              private var localTrack: VideoTrack? = null
+              private lateinit var remoteRenderer: SurfaceViewRenderer
+              private lateinit var localRenderer: SurfaceViewRenderer
+              private lateinit var statusView: TextView
+              private lateinit var muteButton: Button
+              private lateinit var cameraButton: Button
+              private lateinit var speakerButton: Button
+              private var micOn = true
+              private var cameraOn = false
+              private var speakerOn = false
+              private var leaving = false
+              private var started = false
+              private var fallbackShown = false
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                  if (Build.VERSION.SDK_INT >= 27) {
+                      setShowWhenLocked(true)
+                      setTurnScreenOn(true)
+                  }
+                  cameraOn = intent.getBooleanExtra("video", true)
+                  speakerOn = cameraOn
+                  buildUi()
+                  val needed = mutableListOf<String>()
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                      needed.add(Manifest.permission.RECORD_AUDIO)
+                  }
+                  if (cameraOn && ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                      needed.add(Manifest.permission.CAMERA)
+                  }
+                  if (needed.isEmpty()) {
+                      startCall()
+                  } else {
+                      statusView.text = "Waiting for permission"
+                      ActivityCompat.requestPermissions(this, needed.toTypedArray(), 41)
+                  }
+              }
+
+              override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+                  if (requestCode == 42) {
+                      if (!cameraOn && ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                          toggleCamera()
+                      }
+                      return
+                  }
+                  if (requestCode != 41) return
+                  val micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                  if (!micGranted) {
+                      Toast.makeText(this, "Microphone permission is needed for calls", Toast.LENGTH_LONG).show()
+                      finish()
+                      return
+                  }
+                  if (cameraOn && ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                      cameraOn = false
+                      speakerOn = false
+                      refreshButtons()
+                  }
+                  startCall()
+              }
+
+              private fun buildUi() {
+                  val root = FrameLayout(this)
+                  root.setBackgroundColor(Color.BLACK)
+                  remoteRenderer = SurfaceViewRenderer(this)
+                  root.addView(remoteRenderer, FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                  localRenderer = SurfaceViewRenderer(this)
+                  val localParams = FrameLayout.LayoutParams(dp(110), dp(160))
+                  localParams.gravity = Gravity.BOTTOM or Gravity.END
+                  localParams.setMargins(0, 0, dp(16), dp(96))
+                  root.addView(localRenderer, localParams)
+                  statusView = TextView(this)
+                  statusView.setTextColor(Color.WHITE)
+                  statusView.textSize = 17f
+                  statusView.text = intent.getStringExtra("title") ?: "Soroush Plus call"
+                  val statusParams = FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                  statusParams.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                  statusParams.setMargins(0, dp(28), 0, 0)
+                  root.addView(statusView, statusParams)
+                  val controls = LinearLayout(this)
+                  controls.orientation = LinearLayout.HORIZONTAL
+                  controls.gravity = Gravity.CENTER
+                  muteButton = controlButton("Mute") { toggleMic() }
+                  cameraButton = controlButton("Camera") { toggleCamera() }
+                  speakerButton = controlButton("Speaker") { toggleSpeaker() }
+                  val leaveButton = controlButton("Leave") { leaveCall() }
+                  controls.addView(muteButton)
+                  controls.addView(cameraButton)
+                  controls.addView(speakerButton)
+                  controls.addView(leaveButton)
+                  val controlParams = FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                  controlParams.gravity = Gravity.BOTTOM
+                  controlParams.setMargins(dp(8), 0, dp(8), dp(24))
+                  root.addView(controls, controlParams)
+                  setContentView(root)
+                  refreshButtons()
+              }
+
+              private fun controlButton(text: String, action: () -> Unit): Button {
+                  val button = Button(this)
+                  button.text = text
+                  button.setOnClickListener { action() }
+                  return button
+              }
+
+              private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+              private fun refreshButtons() {
+                  if (!::muteButton.isInitialized) return
+                  muteButton.text = if (micOn) "Mute" else "Unmute"
+                  cameraButton.text = if (cameraOn) "Camera off" else "Camera on"
+                  speakerButton.text = if (speakerOn) "Earpiece" else "Speaker"
+                  if (::localRenderer.isInitialized) {
+                      localRenderer.visibility = if (cameraOn) View.VISIBLE else View.GONE
+                  }
+              }
+
+              private fun startCall() {
+                  if (started) return
+                  started = true
+                  val url = intent.getStringExtra("url")
+                  val token = intent.getStringExtra("token")
+                  if (url.isNullOrEmpty() || token.isNullOrEmpty()) {
+                      showMeetFallback("Missing call connection")
+                      return
+                  }
+                  val serviceIntent = Intent(this, SplusCallService::class.java)
+                  serviceIntent.putExtra("title", intent.getStringExtra("title") ?: "Soroush Plus call")
+                  serviceIntent.putExtra("video", cameraOn)
+                  try {
+                      ContextCompat.startForegroundService(this, serviceIntent)
+                  } catch (e: Exception) {
+                      // Call still runs in the foreground Activity without the
+                      // service if the system refuses the foreground start.
+                  }
+                  val newRoom = LiveKit.create(applicationContext)
+                  room = newRoom
+                  newRoom.initVideoRenderer(remoteRenderer)
+                  newRoom.initVideoRenderer(localRenderer)
+                  remoteRenderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                  localRenderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                  localRenderer.setMirror(true)
+                  scope.launch {
+                      launch { collectEvents(newRoom) }
+                      try {
+                          statusView.text = "Connecting"
+                          newRoom.connect(url, token)
+                          newRoom.localParticipant.setMicrophoneEnabled(true)
+                          if (cameraOn) {
+                              newRoom.localParticipant.setCameraEnabled(true)
+                              attachLocalTrack(newRoom)
+                          }
+                          applySpeaker()
+                          statusView.text = intent.getStringExtra("title") ?: "In call"
+                      } catch (e: Exception) {
+                          if (!leaving) {
+                              showMeetFallback("Could not join call: " + e.message)
+                          }
+                      }
+                  }
+              }
+
+              private suspend fun collectEvents(activeRoom: Room) {
+                  activeRoom.events.collect { event ->
+                      when (event) {
+                          is RoomEvent.TrackSubscribed -> {
+                              val track = event.track
+                              if (track is VideoTrack) {
+                                  remoteTrack?.removeRenderer(remoteRenderer)
+                                  remoteTrack = track
+                                  track.addRenderer(remoteRenderer)
+                              }
+                          }
+                          is RoomEvent.TrackUnsubscribed -> {
+                              val track = event.track
+                              if (track is VideoTrack && track === remoteTrack) {
+                                  track.removeRenderer(remoteRenderer)
+                                  remoteTrack = null
+                              }
+                          }
+                          is RoomEvent.LocalTrackSubscribed -> {
+                              if (event.publication.source == Track.Source.CAMERA) {
+                                  attachLocalTrack(activeRoom)
+                              }
+                          }
+                          is RoomEvent.ParticipantConnected -> {
+                              statusView.text = "In call"
+                          }
+                          is RoomEvent.ParticipantDisconnected -> {
+                              statusView.text = "Waiting for others"
+                          }
+                          is RoomEvent.Disconnected -> {
+                              if (!leaving && !fallbackShown) {
+                                  Toast.makeText(this, "Call disconnected", Toast.LENGTH_LONG).show()
+                                  leaveCall()
+                              }
+                          }
+                          is RoomEvent.FailedToConnect -> {
+                              if (!leaving) {
+                                  showMeetFallback("Could not join call")
+                              }
+                          }
+                          else -> {}
+                      }
+                  }
+              }
+
+              private fun attachLocalTrack(activeRoom: Room) {
+                  val track = activeRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track
+                  if (track is VideoTrack && track !== localTrack) {
+                      localTrack?.removeRenderer(localRenderer)
+                      localTrack = track
+                      track.addRenderer(localRenderer)
+                  }
+              }
+
+              private fun toggleMic() {
+                  val activeRoom = room ?: return
+                  micOn = !micOn
+                  refreshButtons()
+                  scope.launch {
+                      try {
+                          activeRoom.localParticipant.setMicrophoneEnabled(micOn)
+                      } catch (e: Exception) {
+                          micOn = !micOn
+                          refreshButtons()
+                      }
+                  }
+              }
+
+              private fun toggleCamera() {
+                  val activeRoom = room ?: return
+                  if (!cameraOn && ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                      ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 42)
+                      return
+                  }
+                  cameraOn = !cameraOn
+                  refreshButtons()
+                  scope.launch {
+                      try {
+                          activeRoom.localParticipant.setCameraEnabled(cameraOn)
+                          if (cameraOn) attachLocalTrack(activeRoom)
+                      } catch (e: Exception) {
+                          cameraOn = !cameraOn
+                          refreshButtons()
+                      }
+                  }
+              }
+
+              private fun applySpeaker() {
+                  val handler = room?.audioHandler as? AudioSwitchHandler ?: return
+                  handler.selectDevice(if (speakerOn) AudioDevice.Speakerphone() else AudioDevice.Earpiece())
+              }
+
+              private fun toggleSpeaker() {
+                  if (room == null) return
+                  speakerOn = !speakerOn
+                  refreshButtons()
+                  applySpeaker()
+              }
+
+              private fun showMeetFallback(message: String) {
+                  if (fallbackShown || leaving) return
+                  fallbackShown = true
+                  val slug = intent.getStringExtra("slug")
+                  if (slug.isNullOrEmpty()) {
+                      Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                      leaveCall()
+                      return
+                  }
+                  AlertDialog.Builder(this)
+                      .setTitle("Soroush Plus call")
+                      .setMessage(message + "\\n\\nOpen the meet link instead?")
+                      .setPositiveButton("Open link") { _, _ ->
+                          val view = Intent(Intent.ACTION_VIEW, Uri.parse("https://splus.ir/meet/" + slug))
+                          startActivity(Intent.createChooser(view, "Join Soroush Plus call"))
+                          leaveCall()
+                      }
+                      .setNegativeButton("Cancel") { _, _ -> leaveCall() }
+                      .setCancelable(false)
+                      .show()
+              }
+
+              private fun leaveCall() {
+                  if (leaving) return
+                  leaving = true
+                  val account = intent.getIntExtra("account", 0)
+                  val conferenceId = intent.getLongExtra("conference_id", 0)
+                  val accessHash = intent.getLongExtra("access_hash", 0)
+                  if (conferenceId != 0L) {
+                      val leave = TLRPC.TL_conference_leaveConferenceCall()
+                      leave.conference = TLRPC.TL_inputConferenceCall()
+                      leave.conference.id = conferenceId
+                      leave.conference.access_hash = accessHash
+                      ConnectionsManager.getInstance(account).sendRequest(leave) { _, _ -> }
+                  }
+                  stopService(Intent(this, SplusCallService::class.java))
+                  room?.disconnect()
+                  finish()
+              }
+
+              override fun onDestroy() {
+                  if (::remoteRenderer.isInitialized) {
+                      remoteTrack?.removeRenderer(remoteRenderer)
+                      remoteRenderer.release()
+                  }
+                  if (::localRenderer.isInitialized) {
+                      localTrack?.removeRenderer(localRenderer)
+                      localRenderer.release()
+                  }
+                  stopService(Intent(this, SplusCallService::class.java))
+                  room?.disconnect()
+                  room?.release()
+                  room = null
+                  scope.cancel()
+                  super.onDestroy()
+              }
+          }
+
+          class SplusCallService : Service() {
+
+              override fun onBind(intent: Intent?): IBinder? = null
+
+              override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+                  val title = intent?.getStringExtra("title") ?: "Soroush Plus call"
+                  val video = intent?.getBooleanExtra("video", false) ?: false
+                  val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      manager.createNotificationChannel(
+                          NotificationChannel("splus_calls", "Soroush Plus calls", NotificationManager.IMPORTANCE_LOW))
+                  }
+                  val openIntent = Intent(this, SplusCallActivity::class.java)
+                  openIntent.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                  val pending = PendingIntent.getActivity(
+                      this, 7, openIntent,
+                      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                  val builder: Notification.Builder
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      builder = Notification.Builder(this, "splus_calls")
+                  } else {
+                      @Suppress("DEPRECATION")
+                      builder = Notification.Builder(this)
+                  }
+                  val notification = builder
+                      .setContentTitle(title)
+                      .setContentText("Call in progress")
+                      .setSmallIcon(android.R.drawable.sym_call_outgoing)
+                      .setContentIntent(pending)
+                      .setOngoing(true)
+                      .build()
+                  if (Build.VERSION.SDK_INT >= 30) {
+                      var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                          ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+                      if (video) {
+                          type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+                      }
+                      startForeground(7101, notification, type)
+                  } else if (Build.VERSION.SDK_INT >= 29) {
+                      startForeground(7101, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+                  } else {
+                      startForeground(7101, notification)
+                  }
+                  return START_NOT_STICKY
+              }
+          }
+          ''', encoding="utf-8")
+          print("SplusCallActivity.kt installed")
           edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
               (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity") || octoName.equals("TwoStepVerificationActivity") || octoName.equals("TwoStepVerificationSetupActivity") || octoName.equals("AutoDeleteMessagesActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.Toast.makeText(fragment.getContext(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
           ])
@@ -3709,6 +4321,21 @@ jobs:
           grep -q "showSplusCallDialog" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
           grep -q "startSplusConferenceCall" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
           grep -q "splus.ir/meet/" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          grep -q "io.livekit:livekit-android:2.10.0" TMessagesProj/build.gradle
+          grep -q "kotlinx-coroutines-android:1.6.0" TMessagesProj/build.gradle
+          test -f TMessagesProj/src/main/java/org/telegram/ui/SplusCallActivity.kt
+          grep -q "class SplusCallActivity" TMessagesProj/src/main/java/org/telegram/ui/SplusCallActivity.kt
+          grep -q "class SplusCallService" TMessagesProj/src/main/java/org/telegram/ui/SplusCallActivity.kt
+          grep -q "SplusCallActivity" TMessagesProj/src/main/AndroidManifest.xml
+          grep -q "SplusCallService" TMessagesProj/src/main/AndroidManifest.xml
+          grep -q "FOREGROUND_SERVICE_MICROPHONE" TMessagesProj/src/main/AndroidManifest.xml
+          grep -q "FOREGROUND_SERVICE_CAMERA" TMessagesProj/src/main/AndroidManifest.xml
+          grep -q "FOREGROUND_SERVICE_PHONE_CALL" TMessagesProj/src/main/AndroidManifest.xml
+          grep -q "joinSplusMeetLink" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          grep -q "joinSplusConference" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          grep -q "joinSplusMeetLink" TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q "public ArrayList<Update> updates" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          ! grep -q "unsupportedUrl = path" TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
           for ctor in 0x350ba3bd 0x3af930b4 0x2b04c211 0xe5f83a5e 0x51620842 0x4c403063 0xf36441d5 0x278e3ae9 0xb2264016 0x814ba431 0xa7ff4ab2 0x9addabd6 0x925fec07; do
             grep -q "$ctor" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing conference constructor $ctor"; exit 1; }
           done
@@ -4009,6 +4636,8 @@ jobs:
           ls -lh OctoSplus.apkm
           cp "$APK" OctoSplus.apk
           ls -lh OctoSplus.apk OctoSplus.apkm
+          unzip -l OctoSplus.apk | grep liblkjingle || echo "WARNING no liblkjingle in APK"
+          unzip -l OctoSplus.apk | grep -E 'lib/(x86|armeabi)' || echo "no non-arm64 native libs"
 
       - name: Upload APK and APKM
         if: always()
