@@ -152,6 +152,75 @@ jobs:
           edit("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
               (r"(public void registerForPush\(@PushListenerController\.PushType int pushType, String regid\) \{)", r"\1\n        if (regid == null || regid != null) return;", 1),
           ])
+          # Deep links: SPlus links open inside OctoSplus, Telegram links stay external.
+          edit("TMessagesProj/src/main/AndroidManifest.xml", [
+              (r'<intent-filter android:autoVerify="true">\s*<action android:name="android\.intent\.action\.VIEW"/>\s*<category android:name="android\.intent\.category\.DEFAULT" />\s*<category android:name="android\.intent\.category\.BROWSABLE" />\s*(?:<data android:host="(?:telegram\.me|telegram\.dog|t\.me)" android:scheme="(?:http|https)" />\s*){6}</intent-filter>', '<intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data android:host="splus.ir" android:scheme="http" />\n                <data android:host="splus.ir" android:scheme="https" />\n            </intent-filter>', 1),
+              (r'\s*<intent-filter android:priority="1">\s*<action android:name="android\.intent\.action\.VIEW" />\s*<category android:name="android\.intent\.category\.BROWSABLE" />\s*<category android:name="android\.intent\.category\.DEFAULT" />\s*<data android:scheme="tg" />\s*</intent-filter>', '', 1),
+              (r'\s*<intent-filter android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:priority="1">\s*<action android:name="android\.intent\.action\.VIEW" />\s*<category android:name="android\.intent\.category\.BROWSABLE" />\s*<category android:name="android\.intent\.category\.DEFAULT" />\s*<data android:scheme="tgb" />\s*</intent-filter>', '', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
+              (r'                                    Matcher prefixMatcher = PREFIX_T_ME_PATTERN\.matcher\(host\);\n                                    boolean isPrefix = prefixMatcher\.find\(\);\n                                    if \(host\.equals\("telegram\.me"\) \|\| host\.equals\("t\.me"\) \|\| host\.equals\("telegram\.dog"\) \|\| isPrefix\) \{\n                                        if \(isPrefix\) \{\n                                            data = Uri\.parse\("https://t\.me/" \+ prefixMatcher\.group\(1\) \+ \(TextUtils\.isEmpty\(data\.getPath\(\)\) \? "" : data\.getPath\(\)\) \+ \(TextUtils\.isEmpty\(data\.getQuery\(\)\) \? "" : "\?" \+ data\.getQuery\(\)\)\);\n                                        \}\n', '                                    if (host.equals("splus.ir")) {\n', 1),
+              (r'                                            \} else if \(path\.startsWith\("joinchat/"\)\) \{\n                                                group = path\.replace\("joinchat/", ""\);', '                                            } else if (path.startsWith("joingroup/")) {\n                                                group = path.replace("joingroup/", "");\n                                            } else if (path.startsWith("meet/")) {\n                                                unsupportedUrl = path;\n                                            } else if (path.startsWith("joinchat/")) {\n                                                group = path.replace("joinchat/", "");', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java", [
+              (r'link\.startsWith\("t\.me/"\)\) \{\n            return link\.substring\(5\);', 'link.startsWith("splus.ir/")) {\n            return link.substring(9);', 1),
+              (r'link\.startsWith\("http://t\.me/"\)\) \{\n            return link\.substring\(12\);', 'link.startsWith("http://splus.ir/")) {\n            return link.substring(16);', 1),
+              (r'link\.startsWith\("https://t\.me/"\)\) \{\n            return link\.substring\(13\);', 'link.startsWith("https://splus.ir/")) {\n            return link.substring(17);', 1),
+              (r'        Matcher prefixMatcher = LaunchActivity\.PREFIX_T_ME_PATTERN\.matcher\(link\);\n        if \(prefixMatcher\.find\(\)\) \{\n            return prefixMatcher\.group\(1\);\n        \}\n', '', 1),
+              (r'    public static boolean urlMustNotHaveConfirmation\(String url\) \{[\s\S]*?// fragment\.com\n        \);\n    \}', '    public static boolean urlMustNotHaveConfirmation(String url) {\n        return false;\n    }', 1),
+              (r'\(isTelegraphUrl\(host, true\) \|\| "telegram\.org"\.equalsIgnoreCase\(host\) && \(uri\.toString\(\)\.toLowerCase\(\)\.contains\("telegram\.org/faq"\) \|\| uri\.toString\(\)\.toLowerCase\(\)\.contains\("telegram\.org/privacy"\) \|\| uri\.toString\(\)\.toLowerCase\(\)\.contains\("telegram\.org/blog"\)\)\)', 'false', 1),
+              (r'        Matcher prefixMatcher = LaunchActivity\.PREFIX_T_ME_PATTERN\.matcher\(host\);\n        if \(prefixMatcher\.find\(\)\) \{\n            uri = Uri\.parse\("https://t\.me/" \+ prefixMatcher\.group\(1\) \+ \(TextUtils\.isEmpty\(uri\.getPath\(\)\) \? "" : "/" \+ uri\.getPath\(\)\) \+ \(TextUtils\.isEmpty\(uri\.getQuery\(\)\) \? "" : "\?" \+ uri\.getQuery\(\)\)\);\n\n            host = uri\.getHost\(\);\n            host = host != null \? host\.toLowerCase\(\) : "";\n        \}\n\n', '', 1),
+              (r'"telegram\.dog"\.equals\(host\)', '"splus.ir".equals(host)', 1),
+              (r'"telegram\.me"\.equals\(host\) \|\| "t\.me"\.equals\(host\)', 'false', 1),
+              (r'"telegram\.org"\.equals\(host\) && uri != null && uri\.getPath\(\) != null && uri\.getPath\(\)\.startsWith\("/blog/"\)', 'false', 1),
+              (r'host\.endsWith\("telegram\.org"\) \|\| host\.endsWith\("telegra\.ph"\) \|\| host\.endsWith\("telesco\.pe"\)', 'host.equals("splus.ir")', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java", [
+              (r'host\.equals\("telegram\.me"\) \|\| host\.equals\("t\.me"\) \|\| host\.equals\("telegram\.dog"\)', 'host.equals("splus.ir")', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
+              (r'linkPrefix = mainPreferences\.getString\("linkPrefix", "t\.me"\);', 'linkPrefix = mainPreferences.getString("linkPrefix", "splus.ir");', 1),
+              (r'"https://t\.me/premiumbot\?start=status" : "https://play\.google\.com/store/account/subscriptions\?sku=telegram_premium&package=org\.telegram\.messenger"', '"https://splus.ir/" : "https://splus.ir/"', 1),
+              (r'settings\.business_bot_manage_url = "https://telegram\.org/";', 'settings.business_bot_manage_url = "https://soroushplus.com/";', 1),
+          ])
+          edit("TMessagesProj/src/main/res/values/strings.xml", [
+              (r'<string name="TelegramFeaturesUrl">https://t\.me/TelegramTips</string>', '<string name="TelegramFeaturesUrl">https://splus.ir/</string>', 1),
+              (r'<string name="AuthAnotherClientDownloadClientUrl">https://getdesktop\.telegram\.org/</string>', '<string name="AuthAnotherClientDownloadClientUrl">https://splus.ir/</string>', 1),
+              (r'<string name="AuthAnotherWebClientUrl">https://web\.telegram\.org/</string>', '<string name="AuthAnotherWebClientUrl">https://web.splus.ir/</string>', 1),
+              (r'<string name="BusinessBotsInfoLink">https://core\.telegram\.org/bots/api</string>', '<string name="BusinessBotsInfoLink">https://soroushplus.com/</string>', 1),
+              (r'<string name="EmojiSuggestionsUrl">https://translations\.telegram\.org/%1\$s/emoji</string>', '<string name="EmojiSuggestionsUrl">https://splus.ir/</string>', 1),
+              (r'Please send an email describing your problem to sms@telegram\.org', 'Please describe your problem', 1),
+          ])
+          # Generated username, invite, sticker, proxy and share links use SPlus host.
+          link_replacements = [
+              ("https://web.telegram.org/", "https://web.splus.ir/"),
+              ("https://getdesktop.telegram.org/", "https://splus.ir/"),
+              ("https://core.telegram.org/", "https://soroushplus.com/"),
+              ("https://ads.telegram.org", "https://splus.ir"),
+              ("https://translations.telegram.org/", "https://splus.ir/"),
+              ("https://telegram.org/", "https://splus.ir/"),
+              ("http://telegram.org/", "https://splus.ir/"),
+              ("https://telegram.org", "https://splus.ir"),
+              ("telegram.org/", "splus.ir/"),
+              ("https://telegram.me/", "https://splus.ir/"),
+              ("http://telegram.me/", "https://splus.ir/"),
+              ("https://telegram.dog/", "https://splus.ir/"),
+              ("http://telegram.dog/", "https://splus.ir/"),
+              ("https://t.me/", "https://splus.ir/"),
+              ("http://t.me/", "https://splus.ir/"),
+              ("t.me/", "splus.ir/"),
+          ]
+          for pattern in ["TMessagesProj/src/main/java/**/*.java", "TMessagesProj/src/main/java/**/*.kt", "TMessagesProj/src/main/res/values*/strings.xml"]:
+              for jf in root.glob(pattern):
+                  t = jf.read_text(encoding="utf-8", errors="ignore")
+                  old = t
+                  for before, after in link_replacements:
+                      t = t.replace(before, after)
+                  if "strings.xml" in str(jf):
+                      t = t.replace("OctoGram", "OctoSplus")
+                  if t != old:
+                      jf.write_text(t, encoding="utf-8")
+                      print("SPlus link/branding sweep in", jf)
           # Native code only for the ABI we ship, no x86 or 32-bit build risk
           edit("TMessagesProj/build.gradle", [
               (r"(    defaultConfig \{\n)", r"\1        ndk {\n            abiFilters 'arm64-v8a'\n        }\n", 1),
@@ -187,6 +256,13 @@ jobs:
           ! grep -q "149.154" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
           ! grep -q 'im-server.splus.ir", 8443' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
           ! grep -R -Eq "apv3\.stel\.com|tapv3\.stel\.com" TMessagesProj/src/main/java/org/telegram
+          test "$(grep -c 'android:host="splus.ir"' TMessagesProj/src/main/AndroidManifest.xml)" = "2"
+          ! grep -Eq 'android:host="(t\.me|telegram\.me|telegram\.dog)"|android:scheme="tgb?"' TMessagesProj/src/main/AndroidManifest.xml
+          grep -q 'host.equals("splus.ir")' TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q 'path.startsWith("joingroup/")' TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q 'link.startsWith("https://splus.ir/")' TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
+          grep -q '"linkPrefix", "splus.ir"' TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+          ! grep -R -Eq 'https?://(t\.me|telegram\.me|telegram\.dog)/' TMessagesProj/src/main/java TMessagesProj/src/main/res/values*/strings.xml
 
       - name: Stop after inspect
         if: inputs.mode == 'inspect'
