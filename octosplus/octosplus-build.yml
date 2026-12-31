@@ -72,6 +72,9 @@ jobs:
               (r"APP_VERSION_CODE=.*", "APP_VERSION_CODE=1", 1),
           ])
           # App name
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ManageLinksActivity.java", [
+              (r'            \} else if \(invite\.link\.startsWith\("https://t\.me/\+"\)\) \{', '            } else if (invite.link.startsWith("https://splus.ir/joingroup/")) {\n                titleView.setText(invite.link.substring("https://splus.ir/joingroup/".length()));\n            } else if (invite.link.startsWith("https://t.me/+")) {', 1),
+          ])
           edit("TMessagesProj/src/main/res/values/strings.xml", [
               (r'<string name="AppName">OctoGram</string>', '<string name="AppName">OctoSplus</string>', 1),
               (r'<string name="AppNameBeta">OctoGram Beta</string>', '<string name="AppNameBeta">OctoSplus</string>', 1),
