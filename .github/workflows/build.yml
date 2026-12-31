@@ -56,6 +56,8 @@ jobs:
               (r"public static int APP_ID = \d+;", "public static int APP_ID = 1030400;", 1),
               (r'public static String APP_HASH = "[^"]*";', 'public static String APP_HASH = "6edb16cf88714a4e9a805e928c39c937";', 1),
               (r"public static boolean USE_CLOUD_STRINGS = true;", "public static boolean USE_CLOUD_STRINGS = false;", 1),
+              (r"public static boolean LOGS_ENABLED = false;", "public static boolean LOGS_ENABLED = true;", 1),
+              (r'LOGS_ENABLED = DEBUG_VERSION \|\| sharedPreferences\.getBoolean\("logsEnabled", DEBUG_VERSION\);', 'LOGS_ENABLED = true;', 1),
               (r'public static String PLAYSTORE_APP_URL = "[^"]*";', 'public static String PLAYSTORE_APP_URL = "";', 1),
               (r'public static String HUAWEI_STORE_URL = "[^"]*";', 'public static String HUAWEI_STORE_URL = "";', 1),
               (r'public static String GOOGLE_AUTH_CLIENT_ID = "[^"]*";', 'public static String GOOGLE_AUTH_CLIENT_ID = "";', 1),
@@ -70,14 +72,42 @@ jobs:
               (r"APP_VERSION_CODE=.*", "APP_VERSION_CODE=1", 1),
           ])
           # App name
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ManageLinksActivity.java", [
+              (r'            \} else if \(invite\.link\.startsWith\("https://t\.me/\+"\)\) \{', '            } else if (invite.link.startsWith("https://splus.ir/joingroup/")) {\n                titleView.setText(invite.link.substring("https://splus.ir/joingroup/".length()));\n            } else if (invite.link.startsWith("https://t.me/+")) {', 1),
+          ])
           edit("TMessagesProj/src/main/res/values/strings.xml", [
               (r'<string name="AppName">OctoGram</string>', '<string name="AppName">OctoSplus</string>', 1),
               (r'<string name="AppNameBeta">OctoGram Beta</string>', '<string name="AppNameBeta">OctoSplus</string>', 1),
           ])
-          # DC table: every Telegram DC becomes SPlus host port 8443
-          edit("TMessagesProj/jni/tgnet/ConnectionsManager.cpp", [
-              (r'addAddressAndPort\("[^"]+", 443, [01], ""\)', 'addAddressAndPort("im-server.splus.ir", 8443, 0, "")', 10),
-          ])
+          # DC table from live help.getConfig: tgnet needs IP literals, not a hostname.
+          # Normal requests go to .29, media-only traffic goes to .28.
+          cm = root / "TMessagesProj/jni/tgnet/ConnectionsManager.cpp"
+          cmt = cm.read_text(encoding="utf-8", errors="ignore")
+          dc_table = '''void ConnectionsManager::initDatacenters() {
+              Datacenter *datacenter;
+              struct DcTableEntry { uint32_t id; const char *mediaAddress; };
+              DcTableEntry table[] = {
+                  {1, "185.60.137.28"},
+                  {2, "185.60.137.28"},
+                  {4, "185.60.137.28"},
+                  {6, "185.60.139.28"},
+                  {8, "185.60.137.28"}
+              };
+              for (auto &entry : table) {
+                  if (datacenters.find(entry.id) == datacenters.end()) {
+                      datacenter = new Datacenter(instanceNum, entry.id);
+                      datacenter->addAddressAndPort("185.60.137.29", 8443, 0, "");
+                      datacenter->addAddressAndPort(entry.mediaAddress, 8443, TcpAddressFlagDownload, "");
+                      datacenters[entry.id] = datacenter;
+                  }
+              }
+          }
+
+          '''
+          cmt2, n = re.subn(r"void ConnectionsManager::initDatacenters\(\) \{.*?\n\}\n\n(?=void ConnectionsManager::attachConnection)", lambda m: dc_table, cmt, count=1, flags=re.S)
+          print("ConnectionsManager.cpp DC table replacements", n)
+          if n != 1: sys.exit("FAILED DC table not found")
+          cm.write_text(cmt2, encoding="utf-8")
           # RSA keys: replace both Telegram keys with all SPlus keys from the repo pem
           pem = pathlib.Path("/tmp/octosplus-files/patches/splus-rsa-keys.pem").read_text()
           keys = re.findall(r"-----BEGIN RSA PUBLIC KEY-----.*?-----END RSA PUBLIC KEY-----", pem, re.S)
@@ -110,19 +140,160 @@ jobs:
           hp = root / "TMessagesProj/jni/tgnet/Handshake.cpp"
           ht = hp.read_text(encoding="utf-8", errors="ignore")
           pat = re.compile(r"                if \(ConnectionsManager::getInstance\(currentDatacenter->instanceNum\)\.testBackend\) \{.*?                \}\n", re.S)
-          ht2, n = pat.subn(block, ht, count=1)
+          ht2, n = pat.subn(lambda m: block, ht, count=1)
           print("Handshake.cpp RSA block replacements", n, "keys", len(keys))
           if n != 1: sys.exit("FAILED Handshake RSA block not found")
           hp.write_text(ht2, encoding="utf-8")
-          # DNS fallback must not re-inject Telegram DCs
+          # SPlus config has no DNS TXT fallback. Disable Telegram's instead of
+          # pointing it at a real host that could return an unrelated TXT record.
           for jf in root.glob("TMessagesProj/src/main/java/org/telegram/**/*.java"):
               t = jf.read_text(encoding="utf-8", errors="ignore")
               if "apv3.stel.com" in t or "tapv3.stel.com" in t:
-                  jf.write_text(t.replace("tapv3.stel.com", "im-server.splus.ir").replace("apv3.stel.com", "im-server.splus.ir"), encoding="utf-8")
-                  print("DNS domain repointed in", jf)
+                  jf.write_text(t.replace("tapv3.stel.com", "octosplus.invalid").replace("apv3.stel.com", "octosplus.invalid"), encoding="utf-8")
+                  print("DNS fallback disabled in", jf)
           # FCM off: never register a Firebase token with SPlus
           edit("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
-              (r"(public void registerForPush\(int pushType, String token, String tag\) \{)", r"\1\n        if (true) return;", 1),
+              (r"(public void registerForPush\(@PushListenerController\.PushType int pushType, String regid\) \{)", r"\1\n        if (regid == null || regid != null) return;", 1),
+          ])
+          # Deep links: SPlus links open inside OctoSplus, Telegram links stay external.
+          edit("TMessagesProj/src/main/AndroidManifest.xml", [
+              (r'<intent-filter android:autoVerify="true">\s*<action android:name="android\.intent\.action\.VIEW"/>\s*<category android:name="android\.intent\.category\.DEFAULT" />\s*<category android:name="android\.intent\.category\.BROWSABLE" />\s*(?:<data android:host="(?:telegram\.me|telegram\.dog|t\.me)" android:scheme="(?:http|https)" />\s*){6}</intent-filter>', '<intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data android:host="splus.ir" android:scheme="http" />\n                <data android:host="splus.ir" android:scheme="https" />\n            </intent-filter>', 1),
+              (r'\s*<intent-filter android:priority="1">\s*<action android:name="android\.intent\.action\.VIEW" />\s*<category android:name="android\.intent\.category\.BROWSABLE" />\s*<category android:name="android\.intent\.category\.DEFAULT" />\s*<data android:scheme="tg" />\s*</intent-filter>', '', 1),
+              (r'\s*<intent-filter android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:priority="1">\s*<action android:name="android\.intent\.action\.VIEW" />\s*<category android:name="android\.intent\.category\.BROWSABLE" />\s*<category android:name="android\.intent\.category\.DEFAULT" />\s*<data android:scheme="tgb" />\s*</intent-filter>', '', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
+              (r'                                    Matcher prefixMatcher = PREFIX_T_ME_PATTERN\.matcher\(host\);\n                                    boolean isPrefix = prefixMatcher\.find\(\);\n                                    if \(host\.equals\("telegram\.me"\) \|\| host\.equals\("t\.me"\) \|\| host\.equals\("telegram\.dog"\) \|\| isPrefix\) \{\n                                        if \(isPrefix\) \{\n                                            data = Uri\.parse\("https://t\.me/" \+ prefixMatcher\.group\(1\) \+ \(TextUtils\.isEmpty\(data\.getPath\(\)\) \? "" : data\.getPath\(\)\) \+ \(TextUtils\.isEmpty\(data\.getQuery\(\)\) \? "" : "\?" \+ data\.getQuery\(\)\)\);\n                                        \}\n', '                                    if (host.equals("splus.ir")) {\n', 1),
+              (r'                                            \} else if \(path\.startsWith\("joinchat/"\)\) \{\n                                                group = path\.replace\("joinchat/", ""\);', '                                            } else if (path.startsWith("joingroup/")) {\n                                                group = path.replace("joingroup/", "");\n                                            } else if (path.startsWith("meet/")) {\n                                                unsupportedUrl = path;\n                                            } else if (path.startsWith("joinchat/")) {\n                                                group = path.replace("joinchat/", "");', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java", [
+              (r'link\.startsWith\("t\.me/"\)\) \{\n            return link\.substring\(5\);', 'link.startsWith("splus.ir/")) {\n            return link.substring(9);', 1),
+              (r'link\.startsWith\("http://t\.me/"\)\) \{\n            return link\.substring\(12\);', 'link.startsWith("http://splus.ir/")) {\n            return link.substring(16);', 1),
+              (r'link\.startsWith\("https://t\.me/"\)\) \{\n            return link\.substring\(13\);', 'link.startsWith("https://splus.ir/")) {\n            return link.substring(17);', 1),
+              (r'        Matcher prefixMatcher = LaunchActivity\.PREFIX_T_ME_PATTERN\.matcher\(link\);\n        if \(prefixMatcher\.find\(\)\) \{\n            return prefixMatcher\.group\(1\);\n        \}\n', '', 1),
+              (r'    public static boolean urlMustNotHaveConfirmation\(String url\) \{[\s\S]*?// fragment\.com\n        \);\n    \}', '    public static boolean urlMustNotHaveConfirmation(String url) {\n        return false;\n    }', 1),
+              (r'\(isTelegraphUrl\(host, true\) \|\| "telegram\.org"\.equalsIgnoreCase\(host\) && \(uri\.toString\(\)\.toLowerCase\(\)\.contains\("telegram\.org/faq"\) \|\| uri\.toString\(\)\.toLowerCase\(\)\.contains\("telegram\.org/privacy"\) \|\| uri\.toString\(\)\.toLowerCase\(\)\.contains\("telegram\.org/blog"\)\)\)', 'false', 1),
+              (r'        Matcher prefixMatcher = LaunchActivity\.PREFIX_T_ME_PATTERN\.matcher\(host\);\n        if \(prefixMatcher\.find\(\)\) \{\n            uri = Uri\.parse\("https://t\.me/" \+ prefixMatcher\.group\(1\) \+ \(TextUtils\.isEmpty\(uri\.getPath\(\)\) \? "" : "/" \+ uri\.getPath\(\)\) \+ \(TextUtils\.isEmpty\(uri\.getQuery\(\)\) \? "" : "\?" \+ uri\.getQuery\(\)\)\);\n\n            host = uri\.getHost\(\);\n            host = host != null \? host\.toLowerCase\(\) : "";\n        \}\n\n', '', 1),
+              (r'"telegram\.dog"\.equals\(host\)', '"splus.ir".equals(host)', 1),
+              (r'"telegram\.me"\.equals\(host\) \|\| "t\.me"\.equals\(host\)', 'false', 1),
+              (r'"telegram\.org"\.equals\(host\) && uri != null && uri\.getPath\(\) != null && uri\.getPath\(\)\.startsWith\("/blog/"\)', 'false', 1),
+              (r'host\.endsWith\("telegram\.org"\) \|\| host\.endsWith\("telegra\.ph"\) \|\| host\.endsWith\("telesco\.pe"\)', 'host.equals("splus.ir")', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java", [
+              (r'host\.equals\("telegram\.me"\) \|\| host\.equals\("t\.me"\) \|\| host\.equals\("telegram\.dog"\)', 'host.equals("splus.ir")', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
+              (r'linkPrefix = mainPreferences\.getString\("linkPrefix", "t\.me"\);', 'linkPrefix = mainPreferences.getString("linkPrefix", "splus.ir");', 1),
+              (r'"https://t\.me/premiumbot\?start=status" : "https://play\.google\.com/store/account/subscriptions\?sku=telegram_premium&package=org\.telegram\.messenger"', '"https://splus.ir/" : "https://splus.ir/"', 1),
+              (r'settings\.business_bot_manage_url = "https://telegram\.org/";', 'settings.business_bot_manage_url = "https://soroushplus.com/";', 1),
+          ])
+          edit("TMessagesProj/src/main/res/values/strings.xml", [
+              (r'<string name="TelegramFeaturesUrl">https://t\.me/TelegramTips</string>', '<string name="TelegramFeaturesUrl">https://splus.ir/</string>', 1),
+              (r'<string name="AuthAnotherClientDownloadClientUrl">https://getdesktop\.telegram\.org/</string>', '<string name="AuthAnotherClientDownloadClientUrl">https://splus.ir/</string>', 1),
+              (r'<string name="AuthAnotherWebClientUrl">https://web\.telegram\.org/</string>', '<string name="AuthAnotherWebClientUrl">https://web.splus.ir/</string>', 1),
+              (r'<string name="BusinessBotsInfoLink">https://core\.telegram\.org/bots/api</string>', '<string name="BusinessBotsInfoLink">https://soroushplus.com/</string>', 1),
+              (r'<string name="EmojiSuggestionsUrl">https://translations\.telegram\.org/%1\$s/emoji</string>', '<string name="EmojiSuggestionsUrl">https://splus.ir/</string>', 1),
+              (r'Please send an email describing your problem to sms@telegram\.org', 'Please describe your problem', 1),
+          ])
+          # Generated username, invite, sticker, proxy and share links use SPlus host.
+          link_replacements = [
+              ("https://web.telegram.org/", "https://web.splus.ir/"),
+              ("https://getdesktop.telegram.org/", "https://splus.ir/"),
+              ("https://core.telegram.org/", "https://soroushplus.com/"),
+              ("https://ads.telegram.org", "https://splus.ir"),
+              ("https://translations.telegram.org/", "https://splus.ir/"),
+              ("https://telegram.org/", "https://splus.ir/"),
+              ("http://telegram.org/", "https://splus.ir/"),
+              ("https://telegram.org", "https://splus.ir"),
+              ("telegram.org/", "splus.ir/"),
+              ("https://telegram.me/", "https://splus.ir/"),
+              ("http://telegram.me/", "https://splus.ir/"),
+              ("https://telegram.dog/", "https://splus.ir/"),
+              ("http://telegram.dog/", "https://splus.ir/"),
+              ("https://t.me/", "https://splus.ir/"),
+              ("http://t.me/", "https://splus.ir/"),
+              ("t.me/", "splus.ir/"),
+          ]
+          for pattern in ["TMessagesProj/src/main/java/**/*.java", "TMessagesProj/src/main/java/**/*.kt", "TMessagesProj/src/main/res/values*/strings.xml"]:
+              for jf in root.glob(pattern):
+                  t = jf.read_text(encoding="utf-8", errors="ignore")
+                  old = t
+                  for before, after in link_replacements:
+                      t = t.replace(before, after)
+                  if "strings.xml" in str(jf):
+                      t = t.replace("OctoGram", "OctoSplus")
+                  if t != old:
+                      jf.write_text(t, encoding="utf-8")
+                      print("SPlus link/branding sweep in", jf)
+          # Feature parity: supported SPlus features stay on, Telegram-only
+          # services stay off, notifications use the persistent connection.
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java", [
+              (r'        BillingController\.getInstance\(\)\.startConnection\(\);', '        // OctoSplus: no Play billing, Pro purchase stays official.', 1),
+              (r'getBoolean\("keepAliveService", !ApplicationLoader\.hasPlayServices\)', 'getBoolean("keepAliveService", true)', 1),
+              (r'    private void initPushServices\(\) \{[\s\S]*?\n    \}\n\n    private static boolean checkPlayServices', '    private void initPushServices() {\n        // OctoSplus: SPlus has no FCM token path for this client.\n        // Notifications come from the persistent connection service.\n        SharedConfig.pushStringStatus = "__SPLUS_PERSISTENT_CONNECTION__";\n    }\n\n    private static boolean checkPlayServices', 1),
+          ])
+          compat = root / "TMessagesProj/src/main/java/org/telegram/messenger/Compat.java"
+          compat.write_text('''package org.telegram.messenger;
+
+          /** OctoSplus feature parity flags. See octosplus/FEATURES.md. */
+          public final class Compat {
+              private Compat() {}
+
+              public static final boolean STORIES = true;
+              public static final boolean REACTIONS = true;
+              public static final boolean POLLS = true;
+              public static final boolean STICKERS = true;
+              public static final boolean CUSTOM_EMOJI = true;
+              public static final boolean FORUM_TOPICS = true;
+              public static final boolean MULTI_ACCOUNT = true;
+              public static final boolean TWO_FACTOR = true;
+              public static final boolean BOTS = true;
+              public static final boolean MINI_APPS = true;
+              public static final boolean ADS_RENDER = true;
+              public static final boolean PRO_STATE = true;
+              public static final boolean MEDIA_UPLOAD = true;
+              public static final boolean MEDIA_DOWNLOAD = true;
+              public static final boolean LOCATION_SEND = true;
+
+              public static final boolean CALLS_TGCALLS = false;
+              public static final boolean FCM_PUSH = false;
+              public static final boolean PREMIUM_PURCHASE = false;
+              public static final boolean STARS = false;
+              public static final boolean GIFTS = false;
+              public static final boolean PAID_MEDIA = false;
+              public static final boolean BUSINESS = false;
+              public static final boolean BOOSTS_GIVEAWAYS = false;
+              public static final boolean PAYMENTS = false;
+              public static final boolean SECRET_CHATS = false;
+              public static final boolean NEARBY_PEOPLE = false;
+              public static final boolean PASSPORT = false;
+              public static final boolean TON_WALLET = false;
+              public static final boolean MTPROXY = false;
+              public static final boolean MESSAGE_EFFECTS = false;
+          }
+          ''', encoding="utf-8")
+          print("Compat.java installed")
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java", [
+              (r'if \(!getMessagesController\(\)\.premiumFeaturesBlocked\(\)\) \{\n                    premiumRow = rowCount\+\+;', 'if (false) {\n                    premiumRow = rowCount++;', 1),
+              (r'if \(getMessagesController\(\)\.starsPurchaseAvailable\(\) && \(StarsController\.getInstance\(currentAccount\)\.getBalance\(\) > 0 \|\| StarsController\.getInstance\(currentAccount\)\.hasTransactions\(\)\)\) \{\n                    starsRow = rowCount\+\+;', 'if (false) {\n                    starsRow = rowCount++;', 1),
+              (r'if \(!getMessagesController\(\)\.premiumFeaturesBlocked\(\)\) \{\n                    businessRow = rowCount\+\+;', 'if (false) {\n                    businessRow = rowCount++;', 1),
+              (r'if \(premiumRow >= -1 \|\| starsRow >= 0 \|\| businessRow >= 0\) \{\n                    premiumGiftingRow = rowCount\+\+;', 'if (false) {\n                    premiumGiftingRow = rowCount++;', 1),
+              (r'otherItem\.setSubItemShown\(start_secret_chat, !getMessagesController\(\)\.isUserPremiumBlocked\(userId\)\);', 'otherItem.setSubItemShown(start_secret_chat, false);', 3),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java", [
+              (r'\tpublic static long lastCallTime = 0;', '\tpublic static long lastCallTime = 0;\n\n\tprivate static void showSplusCallDialog(Activity activity) {\n\t\tif (activity == null) {\n\t\t\treturn;\n\t\t}\n\t\tnew AlertDialog.Builder(activity)\n\t\t\t\t.setTitle("OctoSplus calls")\n\t\t\t\t.setMessage("Soroush Plus calls use LiveKit. Native OctoSplus calls are not in this build yet. Use SPlus web for this call.")\n\t\t\t\t.setPositiveButton("Open SPlus web", (dialog, which) -> activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://web.splus.ir/"))))\n\t\t\t\t.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)\n\t\t\t\t.show();\n\t}', 1),
+              (r'public static void startCall\(TLRPC\.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC\.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed\) \{', 'public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity);\n\t\t\treturn;\n\t\t}', 1),
+              (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{', 'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity);\n\t\t\treturn;\n\t\t}', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
+              (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity")) {\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java", [
+              (r'            webView\.addJavascriptInterface\(new WebViewProxy\(\), "TelegramWebviewProxy"\);', '            webView.addJavascriptInterface(new WebViewProxy(), "TelegramWebviewProxy");\n            webView.addJavascriptInterface(new WebViewProxy(), "SoroushWebviewProxy");', 1),
+              (r'        evaluateJs\("window\.Telegram\.WebView\.receiveEvent\(\'" \+ event \+ "\', " \+ eventData \+ "\);", false\);', '        evaluateJs("if (window.Telegram && window.Telegram.WebView) { window.Telegram.WebView.receiveEvent(\'" + event + "\', " + eventData + "); } if (window.Soroush && window.Soroush.WebView) { window.Soroush.WebView.receiveEvent(\'" + event + "\', " + eventData + "); }", false);', 1),
+          ])
+          # Native code only for the ABI we ship, no x86 or 32-bit build risk
+          edit("TMessagesProj/build.gradle", [
+              (r"(    defaultConfig \{\n)", r"\1        ndk {\n            abiFilters 'arm64-v8a'\n        }\n", 1),
           ])
           # Debug build keeps the real package, arm64 only, OctoSplus filename
           edit("TMessagesProj_App/build.gradle", [
@@ -143,11 +314,35 @@ jobs:
       - name: Verify patches
         run: |
           grep -m1 "int LAYER" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
-          grep -c "im-server.splus.ir\", 8443" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
-          grep -c "serverPublicKeys.emplace_back" TMessagesProj/jni/tgnet/Handshake.cpp
+          test "$(grep -c '185.60.137.29", 8443, 0' TMessagesProj/jni/tgnet/ConnectionsManager.cpp)" = "1"
+          test "$(grep -Ec '\{(1|2|4|6|8), "185.60.13[79].28"\}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp)" = "5"
+          grep -q "TcpAddressFlagDownload" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          test "$(grep -c 'serverPublicKeys.emplace_back.*");' TMessagesProj/jni/tgnet/Handshake.cpp)" = "20"
+          test "$(grep -c 'serverPublicKeysFingerprints.push_back' TMessagesProj/jni/tgnet/Handshake.cpp)" = "20"
           grep -m1 "APP_ID" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
           grep "APP_PACKAGE" gradle.properties
+          grep -q "abiFilters 'arm64-v8a'" TMessagesProj/build.gradle
+          grep -q "regid == null || regid != null" TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
           ! grep -q "149.154" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -q 'im-server.splus.ir", 8443' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -R -Eq "apv3\.stel\.com|tapv3\.stel\.com" TMessagesProj/src/main/java/org/telegram
+          test "$(grep -c 'android:host="splus.ir"' TMessagesProj/src/main/AndroidManifest.xml)" = "2"
+          ! grep -Eq 'android:host="(t\.me|telegram\.me|telegram\.dog)"|android:scheme="tgb?"' TMessagesProj/src/main/AndroidManifest.xml
+          grep -q 'host.equals("splus.ir")' TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q 'path.startsWith("joingroup/")' TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q 'link.startsWith("https://splus.ir/")' TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
+          grep -q '"linkPrefix", "splus.ir"' TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+          ! grep -R -Eq 'https?://(t\.me|telegram\.me|telegram\.dog)/' TMessagesProj/src/main/java TMessagesProj/src/main/res/values*/strings.xml
+          grep -q "STORIES = true" TMessagesProj/src/main/java/org/telegram/messenger/Compat.java
+          grep -q "MINI_APPS = true" TMessagesProj/src/main/java/org/telegram/messenger/Compat.java
+          grep -q "__SPLUS_PERSISTENT_CONNECTION__" TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+          grep -q '"keepAliveService", true' TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+          ! grep -q "BillingController.getInstance().startConnection" TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+          grep -q "showSplusCallDialog" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          test "$(grep -c 'setSubItemShown(start_secret_chat, false)' TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java)" = "3"
+          grep -q 'octoName.equals("PremiumPreviewFragment")' TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+          grep -q '"SoroushWebviewProxy"' TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java
+          grep -q "window.Soroush.WebView.receiveEvent" TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java
 
       - name: Stop after inspect
         if: inputs.mode == 'inspect'
@@ -164,9 +359,14 @@ jobs:
         if: inputs.mode == 'build'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ccache
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
-          printf 'sdk.dir=%s\nMAPS_API_KEY=dummy\n' "$ANDROID_HOME" > local.properties
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$SDK_ROOT/tools/bin/sdkmanager"; fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
+          printf 'sdk.dir=%s\nMAPS_API_KEY=dummy\n' "$SDK_ROOT" > local.properties
+          ccache --version | head -1
 
       - name: Cache Gradle
         if: inputs.mode == 'build'
@@ -181,9 +381,12 @@ jobs:
       - name: Compile arm64 debug APK
         if: inputs.mode == 'build'
         run: |
+          set -o pipefail
           chmod +x gradlew
-          ./gradlew :TMessagesProj_App:assembleDebug --stacktrace 2>&1 | tee build.log
-          find TMessagesProj_App/build/outputs/apk -name "*.apk" -exec ls -lh {} \;
+          ./gradlew :TMessagesProj_App:assembleDebug --no-configuration-cache --stacktrace 2>&1 | tee build.log
+          APK="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' -print -quit)"
+          test -n "$APK"
+          ls -lh "$APK"
 
       - name: Upload APK and log
         if: always()
