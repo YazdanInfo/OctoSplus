@@ -229,8 +229,28 @@ jobs:
           fmt_re = re.compile(r'%(?:(\d+)\$)?[-#+0]*\d*(?:\.\d+)?(?:[tT][a-zA-Z]|[sSdDfFeEgGxXoOcCbBaA%])')
           def positionalize(text):
               specs = [m for m in fmt_re.finditer(text) if not m.group(0).endswith('%')]
+              changed = 0
+              if specs:
+                  # Escape a bare literal percent, AAPT counts it as a
+                  # substitution next to a real one, like Korean 100%.
+                  out = []
+                  i = 0
+                  while i < len(text):
+                      if text[i] == '%':
+                          m = fmt_re.match(text, i)
+                          if m:
+                              out.append(m.group(0))
+                              i = m.end()
+                              continue
+                          out.append('%%')
+                          i += 1
+                          changed = 1
+                          continue
+                      out.append(text[i])
+                      i += 1
+                  text = ''.join(out)
               if len(specs) < 2 or all(m.group(1) for m in specs):
-                  return text, 0
+                  return text, changed
               counter = [0]
               def repl(m):
                   if m.group(0).endswith('%') or m.group(1):
@@ -497,6 +517,26 @@ jobs:
           APK="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' -print -quit)"
           test -n "$APK"
           ls -lh "$APK"
+          python3 - "$APK" <<'PY'
+          import json, pathlib, sys, zipfile
+          apk = pathlib.Path(sys.argv[1])
+          info = {
+              "apkm_version": 5,
+              "apk_title": "OctoSplus",
+              "release_version": "0.1.0",
+              "version_code": 1,
+              "package_name": "io.github.yazdaninfo.octosplus",
+              "min_api": 21,
+              "target_api": 33,
+              "arches": ["arm64-v8a"],
+          }
+          apkm = pathlib.Path("OctoSplus.apkm")
+          with zipfile.ZipFile(apkm, "w", zipfile.ZIP_DEFLATED) as z:
+              z.write(apk, "base.apk")
+              z.writestr("info.json", json.dumps(info))
+          print("APKM created", apkm, apkm.stat().st_size)
+          PY
+          ls -lh OctoSplus.apkm
 
       - name: Upload APK and log
         if: always()
@@ -505,5 +545,6 @@ jobs:
           name: OctoSplus-apk
           path: |
             TMessagesProj_App/build/outputs/apk/**/*.apk
+            OctoSplus.apkm
             build.log
           if-no-files-found: warn
