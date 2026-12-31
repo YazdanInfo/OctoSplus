@@ -1775,7 +1775,7 @@ jobs:
               (r"        case 9:\n        default:\n            static ConnectionsManager instance9\(9\);\n            return instance9;",
                "        case 9:\n            static ConnectionsManager instance9(9);\n            return instance9;\n" + "".join(
                    f"        case {i}:\n            static ConnectionsManager instance{i}({i});\n            return instance{i};\n" for i in range(10, 20)
-               ) + "        default:\n            static ConnectionsManager instance19(19);\n            return instance19;", 1),
+               ) + "        default:\n            return instance0;", 1),
           ])
           # Restricted groups: client UI bypass only. Server truth in
           # TLRPC flags and admin toggle stay untouched. Copy, forward
