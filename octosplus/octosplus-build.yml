@@ -48,28 +48,47 @@ jobs:
           if [ -n "${{ inputs.base_ref }}" ]; then
             git checkout "${{ inputs.base_ref }}"
           else
-            # Auto-find: newest commit whose TLRPC.java says LAYER = 182
-            found=""
-            for c in $(git rev-list HEAD -- TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java); do
-              layer=$(git show "$c:TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java" 2>/dev/null | grep -oE 'LAYER[[:space:]]*=[[:space:]]*[0-9]+' | head -1 | grep -oE '[0-9]+$' || true)
-              echo "$c layer=$layer"
+            # Auto-find: newest commit whose TLRPC.java says LAYER = 182.
+            # Scan fork plus upstream OctoGram branches and tags. Do not
+            # stop at the first layer below 182: rev-list date order can
+            # surface old merged commits before the layer-182 era.
+            git remote add upstream https://github.com/OctoGramApp/OctoGram.git 2>/dev/null || true
+            git fetch --tags upstream '+refs/heads/*:refs/remotes/upstream/*' \
+              || echo "Upstream fetch failed, scanning fork history only."
+            found=""; prev=""; scanned=0
+            best_below=""; best_below_layer=0
+            best_above=""; best_above_layer=9999
+            for c in $(git rev-list --all -- TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java); do
+              scanned=$((scanned + 1))
+              layer=$(git show "$c:TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java" 2>/dev/null | grep -m1 -oE 'int LAYER[[:space:]]*=[[:space:]]*[0-9]+' | grep -oE '[0-9]+$' || true)
+              [ -z "$layer" ] && continue
+              if [ "$layer" != "$prev" ]; then
+                echo "$c layer=$layer"
+                prev="$layer"
+              fi
               if [ "$layer" = "182" ]; then
                 found="$c"; break
               fi
-              if [ -n "$layer" ] && [ "$layer" -lt 182 ]; then
-                break
+              if [ "$layer" -lt 182 ] && [ "$layer" -gt "$best_below_layer" ]; then
+                best_below="$c"; best_below_layer="$layer"
+              fi
+              if [ "$layer" -gt 182 ] && [ "$layer" -lt "$best_above_layer" ]; then
+                best_above="$c"; best_above_layer="$layer"
               fi
             done
+            echo "Scanned $scanned TLRPC revisions."
             if [ -z "$found" ]; then
-              echo "No layer-182 commit found in HEAD history."
-              echo "Pass base_ref manually."
+              echo "No exact layer-182 commit found in fork or upstream history."
+              echo "Nearest below: $best_below layer=$best_below_layer"
+              echo "Nearest above: $best_above layer=$best_above_layer"
               exit 1
             fi
+            echo "Layer-182 base: $found"
             git checkout "$found"
           fi
           git log -1 --oneline
-          grep -RInE 'LAYER[[:space:]]*=[[:space:]]*[0-9]+' \
-            TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java | head -5
+          grep -m1 -nE 'int LAYER[[:space:]]*=[[:space:]]*[0-9]+' \
+            TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
 
       - name: Inspect base (pins, flavors, patch points)
         run: |
