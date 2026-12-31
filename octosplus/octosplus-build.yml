@@ -224,6 +224,73 @@ jobs:
                   if t != old:
                       jf.write_text(t, encoding="utf-8")
                       print("SPlus link/branding sweep in", jf)
+          # Feature parity: supported SPlus features stay on, Telegram-only
+          # services stay off, notifications use the persistent connection.
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java", [
+              (r'        BillingController\.getInstance\(\)\.startConnection\(\);', '        // OctoSplus: no Play billing, Pro purchase stays official.', 1),
+              (r'getBoolean\("keepAliveService", !ApplicationLoader\.hasPlayServices\)', 'getBoolean("keepAliveService", true)', 1),
+              (r'    private void initPushServices\(\) \{[\s\S]*?\n    \}\n\n    private static boolean checkPlayServices', '    private void initPushServices() {\n        // OctoSplus: SPlus has no FCM token path for this client.\n        // Notifications come from the persistent connection service.\n        SharedConfig.pushStringStatus = "__SPLUS_PERSISTENT_CONNECTION__";\n    }\n\n    private static boolean checkPlayServices', 1),
+          ])
+          compat = root / "TMessagesProj/src/main/java/org/telegram/messenger/Compat.java"
+          compat.write_text('''package org.telegram.messenger;
+
+          /** OctoSplus feature parity flags. See octosplus/FEATURES.md. */
+          public final class Compat {
+              private Compat() {}
+
+              public static final boolean STORIES = true;
+              public static final boolean REACTIONS = true;
+              public static final boolean POLLS = true;
+              public static final boolean STICKERS = true;
+              public static final boolean CUSTOM_EMOJI = true;
+              public static final boolean FORUM_TOPICS = true;
+              public static final boolean MULTI_ACCOUNT = true;
+              public static final boolean TWO_FACTOR = true;
+              public static final boolean BOTS = true;
+              public static final boolean MINI_APPS = true;
+              public static final boolean ADS_RENDER = true;
+              public static final boolean PRO_STATE = true;
+              public static final boolean MEDIA_UPLOAD = true;
+              public static final boolean MEDIA_DOWNLOAD = true;
+              public static final boolean LOCATION_SEND = true;
+
+              public static final boolean CALLS_TGCALLS = false;
+              public static final boolean FCM_PUSH = false;
+              public static final boolean PREMIUM_PURCHASE = false;
+              public static final boolean STARS = false;
+              public static final boolean GIFTS = false;
+              public static final boolean PAID_MEDIA = false;
+              public static final boolean BUSINESS = false;
+              public static final boolean BOOSTS_GIVEAWAYS = false;
+              public static final boolean PAYMENTS = false;
+              public static final boolean SECRET_CHATS = false;
+              public static final boolean NEARBY_PEOPLE = false;
+              public static final boolean PASSPORT = false;
+              public static final boolean TON_WALLET = false;
+              public static final boolean MTPROXY = false;
+              public static final boolean MESSAGE_EFFECTS = false;
+          }
+          ''', encoding="utf-8")
+          print("Compat.java installed")
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java", [
+              (r'if \(!getMessagesController\(\)\.premiumFeaturesBlocked\(\)\) \{\n                    premiumRow = rowCount\+\+;', 'if (false) {\n                    premiumRow = rowCount++;', 1),
+              (r'if \(getMessagesController\(\)\.starsPurchaseAvailable\(\) && \(StarsController\.getInstance\(currentAccount\)\.getBalance\(\) > 0 \|\| StarsController\.getInstance\(currentAccount\)\.hasTransactions\(\)\)\) \{\n                    starsRow = rowCount\+\+;', 'if (false) {\n                    starsRow = rowCount++;', 1),
+              (r'if \(!getMessagesController\(\)\.premiumFeaturesBlocked\(\)\) \{\n                    businessRow = rowCount\+\+;', 'if (false) {\n                    businessRow = rowCount++;', 1),
+              (r'if \(premiumRow >= -1 \|\| starsRow >= 0 \|\| businessRow >= 0\) \{\n                    premiumGiftingRow = rowCount\+\+;', 'if (false) {\n                    premiumGiftingRow = rowCount++;', 1),
+              (r'otherItem\.setSubItemShown\(start_secret_chat, !getMessagesController\(\)\.isUserPremiumBlocked\(userId\)\);', 'otherItem.setSubItemShown(start_secret_chat, false);', 3),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java", [
+              (r'\tpublic static long lastCallTime = 0;', '\tpublic static long lastCallTime = 0;\n\n\tprivate static void showSplusCallDialog(Activity activity) {\n\t\tif (activity == null) {\n\t\t\treturn;\n\t\t}\n\t\tnew AlertDialog.Builder(activity)\n\t\t\t\t.setTitle("OctoSplus calls")\n\t\t\t\t.setMessage("Soroush Plus calls use LiveKit. Native OctoSplus calls are not in this build yet. Use SPlus web for this call.")\n\t\t\t\t.setPositiveButton("Open SPlus web", (dialog, which) -> activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://web.splus.ir/"))))\n\t\t\t\t.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)\n\t\t\t\t.show();\n\t}', 1),
+              (r'public static void startCall\(TLRPC\.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC\.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed\) \{', 'public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity);\n\t\t\treturn;\n\t\t}', 1),
+              (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{', 'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity);\n\t\t\treturn;\n\t\t}', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
+              (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity")) {\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java", [
+              (r'            webView\.addJavascriptInterface\(new WebViewProxy\(\), "TelegramWebviewProxy"\);', '            webView.addJavascriptInterface(new WebViewProxy(), "TelegramWebviewProxy");\n            webView.addJavascriptInterface(new WebViewProxy(), "SoroushWebviewProxy");', 1),
+              (r'        evaluateJs\("window\.Telegram\.WebView\.receiveEvent\(\'" \+ event \+ "\', " \+ eventData \+ "\);", false\);', '        evaluateJs("if (window.Telegram && window.Telegram.WebView) { window.Telegram.WebView.receiveEvent(\'" + event + "\', " + eventData + "); } if (window.Soroush && window.Soroush.WebView) { window.Soroush.WebView.receiveEvent(\'" + event + "\', " + eventData + "); }", false);', 1),
+          ])
           # Native code only for the ABI we ship, no x86 or 32-bit build risk
           edit("TMessagesProj/build.gradle", [
               (r"(    defaultConfig \{\n)", r"\1        ndk {\n            abiFilters 'arm64-v8a'\n        }\n", 1),
@@ -266,6 +333,16 @@ jobs:
           grep -q 'link.startsWith("https://splus.ir/")' TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
           grep -q '"linkPrefix", "splus.ir"' TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
           ! grep -R -Eq 'https?://(t\.me|telegram\.me|telegram\.dog)/' TMessagesProj/src/main/java TMessagesProj/src/main/res/values*/strings.xml
+          grep -q "STORIES = true" TMessagesProj/src/main/java/org/telegram/messenger/Compat.java
+          grep -q "MINI_APPS = true" TMessagesProj/src/main/java/org/telegram/messenger/Compat.java
+          grep -q "__SPLUS_PERSISTENT_CONNECTION__" TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+          grep -q '"keepAliveService", true' TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+          ! grep -q "BillingController.getInstance().startConnection" TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+          grep -q "showSplusCallDialog" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          test "$(grep -c 'setSubItemShown(start_secret_chat, false)' TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java)" = "3"
+          grep -q 'octoName.equals("PremiumPreviewFragment")' TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+          grep -q '"SoroushWebviewProxy"' TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java
+          grep -q "window.Soroush.WebView.receiveEvent" TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java
 
       - name: Stop after inspect
         if: inputs.mode == 'inspect'
