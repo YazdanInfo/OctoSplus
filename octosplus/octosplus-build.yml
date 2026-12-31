@@ -1,160 +1,172 @@
 name: Build OctoSplus
 
-# Everything runs on GitHub. This repo holds research + patches only.
-# The OctoGram base tree is cloned inside the runner, patched there,
-# compiled there, and the APK comes back as an artifact.
-
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "inspect = find base + patch report only, build = patch + compile"
+        description: inspect stops after patching, build compiles the APK
         type: choice
-        options: [inspect, build]
-        default: inspect
-      base_ref:
-        description: "OctoGram commit/tag with TLRPC LAYER 182 (empty = auto-find)"
-        type: string
-        default: ""
+        options: [build, inspect]
+        default: build
 
 permissions:
   contents: read
-
-concurrency:
-  group: octosplus-build
-  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
-      - name: Checkout OctoSplus fork (full history)
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          path: base
 
       - name: Runner specs
-        run: nproc && free -h && df -h /
-
-      - name: Preserve patches before base checkout
-        run: cp -r base/octosplus ./octosplus-patches
-
-      - name: Find layer-182 base commit (remote only)
         run: |
-          set -euxo pipefail
-          cd base
-          if [ -n "${{ inputs.base_ref }}" ]; then
-            git checkout "${{ inputs.base_ref }}"
-          else
-            # Auto-find: newest commit whose TLRPC.java says LAYER = 182.
-            # Scan fork plus upstream OctoGram branches and tags. Do not
-            # stop at the first layer below 182: rev-list date order can
-            # surface old merged commits before the layer-182 era.
-            git remote add upstream https://github.com/OctoGramApp/OctoGram.git 2>/dev/null || true
-            git fetch --tags upstream '+refs/heads/*:refs/remotes/upstream/*' \
-              || echo "Upstream fetch failed, scanning fork history only."
-            found=""; prev=""; scanned=0
-            best_below=""; best_below_layer=0
-            best_above=""; best_above_layer=9999
-            for c in $(git rev-list --all -- TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java); do
-              scanned=$((scanned + 1))
-              layer=$(git show "$c:TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java" 2>/dev/null | grep -m1 -oE 'int LAYER[[:space:]]*=[[:space:]]*[0-9]+' | grep -oE '[0-9]+$' || true)
-              [ -z "$layer" ] && continue
-              if [ "$layer" != "$prev" ]; then
-                echo "$c layer=$layer"
-                prev="$layer"
-              fi
-              if [ "$layer" = "182" ]; then
-                found="$c"; break
-              fi
-              if [ "$layer" -lt 182 ] && [ "$layer" -gt "$best_below_layer" ]; then
-                best_below="$c"; best_below_layer="$layer"
-              fi
-              if [ "$layer" -gt 182 ] && [ "$layer" -lt "$best_above_layer" ]; then
-                best_above="$c"; best_above_layer="$layer"
-              fi
-            done
-            echo "Scanned $scanned TLRPC revisions."
-            if [ -z "$found" ]; then
-              echo "No exact layer-182 commit found in fork or upstream history."
-              echo "Nearest below: $best_below layer=$best_below_layer"
-              echo "Nearest above: $best_above layer=$best_above_layer"
-              exit 1
-            fi
-            echo "Layer-182 base: $found"
-            git checkout "$found"
-          fi
+          nproc; free -h; df -h /
+
+      - name: Preserve OctoSplus files, checkout layer-181 base
+        run: |
+          cp -r octosplus /tmp/octosplus-files
+          git checkout -f a21de1c9746b99c30e358c12deee3b551d3cc633
           git log -1 --oneline
-          grep -m1 -nE 'int LAYER[[:space:]]*=[[:space:]]*[0-9]+' \
-            TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -m1 "int LAYER" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
 
-      - name: Inspect base (pins, flavors, patch points)
+      - name: Apply all OctoSplus changes
         run: |
-          set -uxo pipefail
-          cd base
-          {
-            echo "== gradle pins =="
-            grep -RInE 'compileSdk|targetSdk|minSdk|ndkVersion|buildToolsVersion|JavaVersion|jvmTarget' \
-              build.gradle TMessagesProj/build.gradle gradle.properties 2>/dev/null | head -60
-            echo "== flavors =="
-            grep -RInE 'flavorDimensions|productFlavors|applicationId' \
-              TMessagesProj/build.gradle TMessagesProj_App/build.gradle \
-              TMessagesProj_AppStandalone/build.gradle 2>/dev/null | head -80
-            echo "== modules =="
-            cat settings.gradle 2>/dev/null | head -40
-          } | tee ../inspect-report.txt
+          python3 - <<'PY'
+          import re, hashlib, base64, pathlib, sys
+          root = pathlib.Path(".")
+          def edit(path, pairs):
+              p = root / path
+              t = p.read_text(encoding="utf-8", errors="ignore")
+              for pat, rep, want in pairs:
+                  t2, n = re.subn(pat, rep, t)
+                  print(path, pat[:60], "replacements", n)
+                  if n < want:
+                      sys.exit(f"FAILED {path}: {pat} matched {n}, wanted {want}")
+                  t = t2
+              p.write_text(t, encoding="utf-8")
+          # Layer: base is 181, SPlus speaks 182, advertise 182
+          edit("TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java", [
+              (r"public static final int LAYER = 181;", "public static final int LAYER = 182;", 1),
+          ])
+          # BuildVars identity
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java", [
+              (r"public static int APP_ID = \d+;", "public static int APP_ID = 1030400;", 1),
+              (r'public static String APP_HASH = "[^"]*";', 'public static String APP_HASH = "6edb16cf88714a4e9a805e928c39c937";', 1),
+              (r"public static boolean USE_CLOUD_STRINGS = true;", "public static boolean USE_CLOUD_STRINGS = false;", 1),
+              (r'public static String PLAYSTORE_APP_URL = "[^"]*";', 'public static String PLAYSTORE_APP_URL = "";', 1),
+              (r'public static String HUAWEI_STORE_URL = "[^"]*";', 'public static String HUAWEI_STORE_URL = "";', 1),
+              (r'public static String GOOGLE_AUTH_CLIENT_ID = "[^"]*";', 'public static String GOOGLE_AUTH_CLIENT_ID = "";', 1),
+              (r'"it\.octogram\.android\.beta"', '"io.github.yazdaninfo.octosplus.beta"', 1),
+              (r'"it\.octogram\.android"', '"io.github.yazdaninfo.octosplus"', 1),
+              (r'return isStandaloneApp\(\) \? "[^"]*" : \(DEBUG_VERSION \? "[^"]*" : "[^"]*"\);', 'return "";', 1),
+          ])
+          # Package and version
+          edit("gradle.properties", [
+              (r"APP_PACKAGE=.*", "APP_PACKAGE=io.github.yazdaninfo.octosplus", 1),
+              (r"APP_VERSION_NAME=.*", "APP_VERSION_NAME=0.1.0", 1),
+              (r"APP_VERSION_CODE=.*", "APP_VERSION_CODE=1", 1),
+          ])
+          # App name
+          edit("TMessagesProj/src/main/res/values/strings.xml", [
+              (r'<string name="AppName">OctoGram</string>', '<string name="AppName">OctoSplus</string>', 1),
+              (r'<string name="AppNameBeta">OctoGram Beta</string>', '<string name="AppNameBeta">OctoSplus</string>', 1),
+          ])
+          # DC table: every Telegram DC becomes SPlus host port 8443
+          edit("TMessagesProj/jni/tgnet/ConnectionsManager.cpp", [
+              (r'addAddressAndPort\("[^"]+", 443, [01], ""\)', 'addAddressAndPort("im-server.splus.ir", 8443, 0, "")', 10),
+          ])
+          # RSA keys: replace both Telegram keys with all SPlus keys from the repo pem
+          pem = pathlib.Path("/tmp/octosplus-files/patches/splus-rsa-keys.pem").read_text()
+          keys = re.findall(r"-----BEGIN RSA PUBLIC KEY-----.*?-----END RSA PUBLIC KEY-----", pem, re.S)
+          assert len(keys) >= 1, "no SPlus keys in pem"
+          def parse_der(der):
+              i = 1; l = der[i]; i += 1
+              if l & 0x80: i += l & 0x7f
+              vals = []
+              for _ in range(2):
+                  assert der[i] == 0x02; i += 1
+                  l = der[i]; i += 1
+                  if l & 0x80:
+                      n = l & 0x7f; l = int.from_bytes(der[i:i+n], "big"); i += n
+                  vals.append(der[i:i+l]); i += l
+              return vals
+          def tl_bytes(b):
+              if b and b[0] == 0: b = b[1:]
+              out = (bytes([len(b)]) + b) if len(b) < 254 else (b"\xfe" + len(b).to_bytes(3, "little") + b)
+              while len(out) % 4: out += b"\x00"
+              return out
+          def fingerprint(pem_key):
+              der = base64.b64decode("".join(pem_key.splitlines()[1:-1]))
+              n, e = parse_der(der)
+              return int.from_bytes(hashlib.sha1(tl_bytes(n) + tl_bytes(e)).digest()[-8:], "little")
+          block = ""
+          for k in keys:
+              lits = " ".join('"%s\\n"' % line for line in k.splitlines()[:-1])
+              block += '                    serverPublicKeys.emplace_back(%s "%s");\n' % (lits, k.splitlines()[-1])
+              block += "                    serverPublicKeysFingerprints.push_back(0x%016x);\n" % fingerprint(k)
+          hp = root / "TMessagesProj/jni/tgnet/Handshake.cpp"
+          ht = hp.read_text(encoding="utf-8", errors="ignore")
+          pat = re.compile(r"                if \(ConnectionsManager::getInstance\(currentDatacenter->instanceNum\)\.testBackend\) \{.*?                \}\n", re.S)
+          ht2, n = pat.subn(block, ht, count=1)
+          print("Handshake.cpp RSA block replacements", n, "keys", len(keys))
+          if n != 1: sys.exit("FAILED Handshake RSA block not found")
+          hp.write_text(ht2, encoding="utf-8")
+          # DNS fallback must not re-inject Telegram DCs
+          for jf in root.glob("TMessagesProj/src/main/java/org/telegram/**/*.java"):
+              t = jf.read_text(encoding="utf-8", errors="ignore")
+              if "apv3.stel.com" in t or "tapv3.stel.com" in t:
+                  jf.write_text(t.replace("tapv3.stel.com", "im-server.splus.ir").replace("apv3.stel.com", "im-server.splus.ir"), encoding="utf-8")
+                  print("DNS domain repointed in", jf)
+          # FCM off: never register a Firebase token with SPlus
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
+              (r"(public void registerForPush\(int pushType, String token, String tag\) \{)", r"\1\n        if (true) return;", 1),
+          ])
+          # Debug build keeps the real package, arm64 only, OctoSplus filename
+          edit("TMessagesProj_App/build.gradle", [
+              (r'\s*applicationIdSuffix "\.beta"', "", 1),
+              (r"universalApk true", "universalApk false", 1),
+              (r"include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'", "include 'arm64-v8a'", 1),
+              (r"OctoGram-", "OctoSplus-", 1),
+          ])
+          # Dummy google-services matching our package
+          (root / "TMessagesProj_App/google-services.json").write_text(
+              '{"project_info":{"project_number":"000000000000","project_id":"octosplus-dummy","storage_bucket":"octosplus-dummy.appspot.com"},'
+              '"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000",'
+              '"android_client_info":{"package_name":"io.github.yazdaninfo.octosplus"}},"oauth_client":[],"api_key":[{"current_key":"dummy"}],'
+              '"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}')
+          print("ALL PATCHES APPLIED")
+          PY
 
-      - name: Patch dry-run report
+      - name: Verify patches
         run: |
-          set -uxo pipefail
-          # Step-0 result: TCP-obfuscated works on 8443, not 443.
-          # Patch 03 still says 443, fix the port before applying.
-          sed -i 's/SPLUS_PORT = 443/SPLUS_PORT = 8443/' octosplus-patches/patches/03-dc-addresses.py
-          python3 octosplus-patches/patches/apply_patches.py "$PWD/base" 2>&1 | tee patch-dryrun.log
-          echo "dry-run exit: ${PIPESTATUS[0]}"
-
-      - name: Upload inspect report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: octosplus-inspect
-          path: |
-            inspect-report.txt
-            patch-dryrun.log
-          if-no-files-found: ignore
+          grep -m1 "int LAYER" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -c "im-server.splus.ir\", 8443" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -c "serverPublicKeys.emplace_back" TMessagesProj/jni/tgnet/Handshake.cpp
+          grep -m1 "APP_ID" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          grep "APP_PACKAGE" gradle.properties
+          ! grep -q "149.154" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
 
       - name: Stop after inspect
         if: inputs.mode == 'inspect'
-        run: echo "Inspect mode done. Read the artifact, fix patch templates, rerun with mode=build."
-
-      - name: Apply patches
-        if: inputs.mode == 'build'
-        run: |
-          set -euxo pipefail
-          python3 octosplus-patches/patches/apply_patches.py "$PWD/base" --apply 2>&1 | tee patch-apply.log
+        run: echo "Inspect mode, patches applied clean, not compiling."
 
       - name: Set up JDK 17
         if: inputs.mode == 'build'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
-      - name: Android SDK licenses and dummy config
+      - name: Install SDK, NDK, cmake, ccache
         if: inputs.mode == 'build'
         run: |
-          set -euxo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq ccache
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          cd base
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
           printf 'sdk.dir=%s\nMAPS_API_KEY=dummy\n' "$ANDROID_HOME" > local.properties
-          # Dummy google-services.json wherever the base expects one
-          for d in TMessagesProj TMessagesProj_App TMessagesProj_AppStandalone; do
-            if [ -d "$d" ] && [ ! -f "$d/google-services.json" ]; then
-              printf '{"project_info":{"project_number":"0","project_id":"dummy","storage_bucket":"dummy"},"client":[{"client_info":{"mobilesdk_app_id":"1:0:android:0","android_client_info":{"package_name":"io.github.yazdaninfo.octosplus"}},"oauth_client":[],"api_key":[{"current_key":"dummy"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}\n' > "$d/google-services.json"
-            fi
-          done
 
       - name: Cache Gradle
         if: inputs.mode == 'build'
@@ -163,34 +175,22 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('base/**/*.gradle*', 'base/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-
+          key: octosplus-gradle-${{ hashFiles('**/*.gradle', 'gradle.properties') }}
+          restore-keys: octosplus-gradle-
 
-      - name: Compile (standalone, debug first)
+      - name: Compile arm64 debug APK
         if: inputs.mode == 'build'
-        working-directory: base
         run: |
-          set -euxo pipefail
           chmod +x gradlew
-          # Pick the standalone debug task the base actually offers.
-          ./gradlew tasks --all > ../gradle-tasks.txt 2>&1 || true
-          task=$(grep -oE 'assemble[A-Za-z]*Standalone[A-Za-z]*Debug' ../gradle-tasks.txt | head -1 || true)
-          if [ -z "$task" ]; then
-            task=$(grep -oE 'assemble[A-Za-z]*Debug' ../gradle-tasks.txt | head -1 || true)
-          fi
-          echo "Gradle task: $task"
-          test -n "$task"
-          ./gradlew "$task" -Pandroid.injected.testOnly=false \
-            --stacktrace 2>&1 | tee ../build.log
+          ./gradlew :TMessagesProj_App:assembleDebug --stacktrace 2>&1 | tee build.log
+          find TMessagesProj_App/build/outputs/apk -name "*.apk" -exec ls -lh {} \;
 
-      - name: Upload APK and logs
-        if: always() && inputs.mode == 'build'
+      - name: Upload APK and log
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: octosplus-apk
+          name: OctoSplus-apk
           path: |
-            base/**/build/outputs/apk/**/*.apk
+            TMessagesProj_App/build/outputs/apk/**/*.apk
             build.log
-            patch-apply.log
-            gradle-tasks.txt
           if-no-files-found: warn
