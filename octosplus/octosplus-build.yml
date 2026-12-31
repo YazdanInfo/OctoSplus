@@ -56,6 +56,8 @@ jobs:
               (r"public static int APP_ID = \d+;", "public static int APP_ID = 1030400;", 1),
               (r'public static String APP_HASH = "[^"]*";', 'public static String APP_HASH = "6edb16cf88714a4e9a805e928c39c937";', 1),
               (r"public static boolean USE_CLOUD_STRINGS = true;", "public static boolean USE_CLOUD_STRINGS = false;", 1),
+              (r"public static boolean LOGS_ENABLED = false;", "public static boolean LOGS_ENABLED = true;", 1),
+              (r'LOGS_ENABLED = DEBUG_VERSION \|\| sharedPreferences\.getBoolean\("logsEnabled", DEBUG_VERSION\);', 'LOGS_ENABLED = true;', 1),
               (r'public static String PLAYSTORE_APP_URL = "[^"]*";', 'public static String PLAYSTORE_APP_URL = "";', 1),
               (r'public static String HUAWEI_STORE_URL = "[^"]*";', 'public static String HUAWEI_STORE_URL = "";', 1),
               (r'public static String GOOGLE_AUTH_CLIENT_ID = "[^"]*";', 'public static String GOOGLE_AUTH_CLIENT_ID = "";', 1),
@@ -74,10 +76,35 @@ jobs:
               (r'<string name="AppName">OctoGram</string>', '<string name="AppName">OctoSplus</string>', 1),
               (r'<string name="AppNameBeta">OctoGram Beta</string>', '<string name="AppNameBeta">OctoSplus</string>', 1),
           ])
-          # DC table: every Telegram DC becomes SPlus host port 8443
-          edit("TMessagesProj/jni/tgnet/ConnectionsManager.cpp", [
-              (r'addAddressAndPort\("[^"]+", 443, [01], ""\)', 'addAddressAndPort("im-server.splus.ir", 8443, 0, "")', 10),
-          ])
+          # DC table from live help.getConfig: tgnet needs IP literals, not a hostname.
+          # Normal requests go to .29, media-only traffic goes to .28.
+          cm = root / "TMessagesProj/jni/tgnet/ConnectionsManager.cpp"
+          cmt = cm.read_text(encoding="utf-8", errors="ignore")
+          dc_table = '''void ConnectionsManager::initDatacenters() {
+              Datacenter *datacenter;
+              struct DcTableEntry { uint32_t id; const char *mediaAddress; };
+              DcTableEntry table[] = {
+                  {1, "185.60.137.28"},
+                  {2, "185.60.137.28"},
+                  {4, "185.60.137.28"},
+                  {6, "185.60.139.28"},
+                  {8, "185.60.137.28"}
+              };
+              for (auto &entry : table) {
+                  if (datacenters.find(entry.id) == datacenters.end()) {
+                      datacenter = new Datacenter(instanceNum, entry.id);
+                      datacenter->addAddressAndPort("185.60.137.29", 8443, 0, "");
+                      datacenter->addAddressAndPort(entry.mediaAddress, 8443, TcpAddressFlagDownload, "");
+                      datacenters[entry.id] = datacenter;
+                  }
+              }
+          }
+
+          '''
+          cmt2, n = re.subn(r"void ConnectionsManager::initDatacenters\(\) \{.*?\n\}\n\n(?=void ConnectionsManager::attachConnection)", lambda m: dc_table, cmt, count=1, flags=re.S)
+          print("ConnectionsManager.cpp DC table replacements", n)
+          if n != 1: sys.exit("FAILED DC table not found")
+          cm.write_text(cmt2, encoding="utf-8")
           # RSA keys: replace both Telegram keys with all SPlus keys from the repo pem
           pem = pathlib.Path("/tmp/octosplus-files/patches/splus-rsa-keys.pem").read_text()
           keys = re.findall(r"-----BEGIN RSA PUBLIC KEY-----.*?-----END RSA PUBLIC KEY-----", pem, re.S)
@@ -110,19 +137,24 @@ jobs:
           hp = root / "TMessagesProj/jni/tgnet/Handshake.cpp"
           ht = hp.read_text(encoding="utf-8", errors="ignore")
           pat = re.compile(r"                if \(ConnectionsManager::getInstance\(currentDatacenter->instanceNum\)\.testBackend\) \{.*?                \}\n", re.S)
-          ht2, n = pat.subn(block, ht, count=1)
+          ht2, n = pat.subn(lambda m: block, ht, count=1)
           print("Handshake.cpp RSA block replacements", n, "keys", len(keys))
           if n != 1: sys.exit("FAILED Handshake RSA block not found")
           hp.write_text(ht2, encoding="utf-8")
-          # DNS fallback must not re-inject Telegram DCs
+          # SPlus config has no DNS TXT fallback. Disable Telegram's instead of
+          # pointing it at a real host that could return an unrelated TXT record.
           for jf in root.glob("TMessagesProj/src/main/java/org/telegram/**/*.java"):
               t = jf.read_text(encoding="utf-8", errors="ignore")
               if "apv3.stel.com" in t or "tapv3.stel.com" in t:
-                  jf.write_text(t.replace("tapv3.stel.com", "im-server.splus.ir").replace("apv3.stel.com", "im-server.splus.ir"), encoding="utf-8")
-                  print("DNS domain repointed in", jf)
+                  jf.write_text(t.replace("tapv3.stel.com", "octosplus.invalid").replace("apv3.stel.com", "octosplus.invalid"), encoding="utf-8")
+                  print("DNS fallback disabled in", jf)
           # FCM off: never register a Firebase token with SPlus
           edit("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
-              (r"(public void registerForPush\(@PushListenerController\.PushType int pushType, String regid\) \{)", r"\1\n        if (true) return;", 1),
+              (r"(public void registerForPush\(@PushListenerController\.PushType int pushType, String regid\) \{)", r"\1\n        if (regid == null || regid != null) return;", 1),
+          ])
+          # Native code only for the ABI we ship, no x86 or 32-bit build risk
+          edit("TMessagesProj/build.gradle", [
+              (r"(    defaultConfig \{\n)", r"\1        ndk {\n            abiFilters 'arm64-v8a'\n        }\n", 1),
           ])
           # Debug build keeps the real package, arm64 only, OctoSplus filename
           edit("TMessagesProj_App/build.gradle", [
@@ -143,11 +175,18 @@ jobs:
       - name: Verify patches
         run: |
           grep -m1 "int LAYER" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
-          grep -c "im-server.splus.ir\", 8443" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
-          grep -c "serverPublicKeys.emplace_back" TMessagesProj/jni/tgnet/Handshake.cpp
+          test "$(grep -c '185.60.137.29", 8443, 0' TMessagesProj/jni/tgnet/ConnectionsManager.cpp)" = "1"
+          test "$(grep -Ec '\{(1|2|4|6|8), "185.60.13[79].28"\}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp)" = "5"
+          grep -q "TcpAddressFlagDownload" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          test "$(grep -c 'serverPublicKeys.emplace_back.*");' TMessagesProj/jni/tgnet/Handshake.cpp)" = "20"
+          test "$(grep -c 'serverPublicKeysFingerprints.push_back' TMessagesProj/jni/tgnet/Handshake.cpp)" = "20"
           grep -m1 "APP_ID" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
           grep "APP_PACKAGE" gradle.properties
+          grep -q "abiFilters 'arm64-v8a'" TMessagesProj/build.gradle
+          grep -q "regid == null || regid != null" TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
           ! grep -q "149.154" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -q 'im-server.splus.ir", 8443' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -R -Eq "apv3\.stel\.com|tapv3\.stel\.com" TMessagesProj/src/main/java/org/telegram
 
       - name: Stop after inspect
         if: inputs.mode == 'inspect'
@@ -164,9 +203,14 @@ jobs:
         if: inputs.mode == 'build'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ccache
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
-          printf 'sdk.dir=%s\nMAPS_API_KEY=dummy\n' "$ANDROID_HOME" > local.properties
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$SDK_ROOT/tools/bin/sdkmanager"; fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
+          printf 'sdk.dir=%s\nMAPS_API_KEY=dummy\n' "$SDK_ROOT" > local.properties
+          ccache --version | head -1
 
       - name: Cache Gradle
         if: inputs.mode == 'build'
@@ -183,8 +227,10 @@ jobs:
         run: |
           set -o pipefail
           chmod +x gradlew
-          ./gradlew :TMessagesProj_App:assembleDebug --stacktrace 2>&1 | tee build.log
-          find TMessagesProj_App/build/outputs/apk -name "*.apk" -exec ls -lh {} \;
+          ./gradlew :TMessagesProj_App:assembleDebug --no-configuration-cache --stacktrace 2>&1 | tee build.log
+          APK="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' -print -quit)"
+          test -n "$APK"
+          ls -lh "$APK"
 
       - name: Upload APK and log
         if: always()
