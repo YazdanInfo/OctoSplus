@@ -1980,6 +1980,56 @@ jobs:
                "", 1),
           ])
 
+          # Datacenter status page: upstream fetched Telegram DC status
+          # JSON from GitHub and pinged Telegram IPs on port 80, so the
+          # page never updated on SPlus. Show real SPlus DCs 1, 2, 4,
+          # 6, 8 and measure a TCP connect to the MTProto port 8443.
+          edit("TMessagesProj/src/main/java/it/octogram/android/Datacenter.java", [
+              (r'    USA_1\(1, "MIA, Miami FL, USA", R\.drawable\.ic_pluto_datacenter, 0xFF329AFE, "149\.154\.175\.50"\),\n    USA_2\(3, "MIA, Miami FL, USA", R\.drawable\.ic_aurora_datacenter, 0xFFDA5653, "149\.154\.175\.100"\),\n    AMSTERDAM_1\(2, "AMS, Amsterdam, NL", R\.drawable\.ic_venus_datacenter, 0xFF8B31FD, "149\.154\.167\.50"\),\n    AMSTERDAM_2\(4, "AMS, Amsterdam, NL", R\.drawable\.ic_vesta_datacenter, 0xFFF7B139, "149\.154\.167\.91"\),\n    SINGAPORE\(5, "SIN, Singapore, SG", R\.drawable\.ic_flora_datacenter, 0xFF4BD199, "91\.108\.56\.100"\),',
+               '    DC_1(1, "Soroush Plus", R.drawable.ic_pluto_datacenter, 0xFF329AFE, "185.60.137.29"),\n    DC_2(2, "Soroush Plus", R.drawable.ic_venus_datacenter, 0xFF8B31FD, "185.60.137.29"),\n    DC_4(4, "Soroush Plus", R.drawable.ic_vesta_datacenter, 0xFFF7B139, "185.60.137.29"),\n    DC_6(6, "Soroush Plus", R.drawable.ic_aurora_datacenter, 0xFFDA5653, "185.60.137.29"),\n    DC_8(8, "Soroush Plus", R.drawable.ic_flora_datacenter, 0xFF4BD199, "185.60.137.29"),', 1),
+          ])
+          edit("TMessagesProj/src/main/java/it/octogram/android/utils/DatacenterController.java", [
+              (r"import org\.json\.JSONObject;\n", "import java.net.InetSocketAddress;\nimport java.net.Socket;\n", 1),
+              (r"import it\.octogram\.android\.http\.StandardHTTPRequest;\n", "", 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/it/octogram/android/utils/DatacenterController.java", [
+              (r"            thread = new Thread\(\) \{.*?            \};\n            thread\.start\(\);",
+               "            thread = new Thread() {\n"
+               "                @Override\n"
+               "                public void run() {\n"
+               "                    while (isRunning) {\n"
+               "                        var infoArrayList = new DCInfo();\n"
+               "                        for (int dcID : new int[]{1, 2, 4, 6, 8}) {\n"
+               "                            int ping = -1;\n"
+               "                            int status = 0;\n"
+               "                            long start = System.currentTimeMillis();\n"
+               "                            try (Socket socket = new Socket()) {\n"
+               "                                socket.connect(new InetSocketAddress(Datacenter.getDcInfo(dcID).ip, 8443), 3000);\n"
+               "                                ping = (int) (System.currentTimeMillis() - start);\n"
+               "                                status = ping > 1000 ? 2 : 1;\n"
+               "                            } catch (Exception ignored) {\n"
+               "                            }\n"
+               "                            infoArrayList.add(new DCStatus(dcID, status, ping, 0, 0));\n"
+               "                        }\n"
+               "                        if (updateCallback != null) {\n"
+               "                            AndroidUtilities.runOnUIThread(() -> updateCallback.onUpdate(infoArrayList));\n"
+               "                        }\n"
+               "                        try {\n"
+               "                            SystemClock.sleep(30000L);\n"
+               "                        } catch (Exception ignored) {\n"
+               "                            break;\n"
+               "                        }\n"
+               "                    }\n"
+               "                    doneStopRunning = true;\n"
+               "                }\n"
+               "            };\n"
+               "            thread.start();"),
+          ])
+          edit("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/DatacenterActivity.java", [
+              (r"int dcID = \(position - datacenterStart\) \+ 1;",
+               "int dcID = new int[]{1, 2, 4, 6, 8}[position - datacenterStart];", 2),
+          ])
+
           # Native code only for the ABI we ship, no x86 or 32-bit build risk.
           # ccache is only a compiler cache. Upstream runs which ccache in
           # getCCacheExecutable and throws if it is missing, which kills
@@ -2108,6 +2158,12 @@ jobs:
           grep -q "Compat.CUSTOM_EMOJI ? rowCount++" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           grep -q "colorPickerRow = rowCount++" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           grep -q "Name and profile colors need Soroush Plus Pro" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+          grep -q 'DC_8(8, "Soroush Plus"' TMessagesProj/src/main/java/it/octogram/android/Datacenter.java
+          ! grep -q "149.154" TMessagesProj/src/main/java/it/octogram/android/Datacenter.java
+          ! grep -q "dc_status.json" TMessagesProj/src/main/java/it/octogram/android/utils/DatacenterController.java
+          grep -q "new int\[\]{1, 2, 4, 6, 8}" TMessagesProj/src/main/java/it/octogram/android/utils/DatacenterController.java
+          grep -q "8443" TMessagesProj/src/main/java/it/octogram/android/utils/DatacenterController.java
+          test "$(grep -c 'new int\[\]{1, 2, 4, 6, 8}' TMessagesProj/src/main/java/it/octogram/android/preferences/ui/DatacenterActivity.java)" = "2"
           ! grep -q "new PremiumFeatureBottomSheet" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           grep -q "return currentUser.premium;" TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
           ! grep -R -q '"OctoGram"' TMessagesProj/src/main/java
