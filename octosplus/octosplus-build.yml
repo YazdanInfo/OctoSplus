@@ -582,6 +582,156 @@ jobs:
 
               }
           ''')
+          # PeerColor collectible variants from official SPlus APK
+          # 8.3.0.0 decompile, same abstract type as peerColor:
+          # inputPeerColorCollectible#b8ea86a9 collectible_id:long
+          # peerColorCollectible#b9c0639a flags:# collectible_id:long
+          # gift_emoji_id:long background_emoji_id:long
+          # accent_color:int colors:Vector<int>
+          # dark_accent_color:flags.0?int dark_colors:flags.1?Vector<int>
+          # Base peerColor#b54b5acf stays untouched.
+          edit_class("public static class TL_peerColor extends TLObject {", [
+              (r"public long background_emoji_id;",
+               "public long background_emoji_id;\n\n        public long collectible_id;\n\n        public long gift_emoji_id;\n\n        public int accent_color;\n\n        public ArrayList<Integer> colors = new ArrayList<>();\n\n        public int dark_accent_color;\n\n        public ArrayList<Integer> dark_colors = new ArrayList<>();"),
+              (r"switch \(constructor\) \{",
+               "switch (constructor) {\n\n                case 0xb8ea86a9:\n\n                    result = new TL_inputPeerColorCollectible();\n\n                    break;\n\n                case 0xb9c0639a:\n\n                    result = new TL_peerColorCollectible();\n\n                    break;"),
+          ])
+          insert_after_class("public static class TL_peerColor extends TLObject {", '''    public static class TL_inputPeerColorCollectible extends TL_peerColor {
+
+                  public static final int constructor = 0xb8ea86a9;
+
+
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+
+                      collectible_id = stream.readInt64(exception);
+
+                  }
+
+
+                  public void serializeToStream(AbstractSerializedData stream) {
+
+                      stream.writeInt32(constructor);
+
+                      stream.writeInt64(collectible_id);
+
+                  }
+
+              }
+
+              public static class TL_peerColorCollectible extends TL_peerColor {
+
+                  public static final int constructor = 0xb9c0639a;
+
+
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+
+                      flags = stream.readInt32(exception);
+
+                      collectible_id = stream.readInt64(exception);
+
+                      gift_emoji_id = stream.readInt64(exception);
+
+                      background_emoji_id = stream.readInt64(exception);
+
+                      accent_color = stream.readInt32(exception);
+
+                      colors = readIntVector(stream, exception);
+
+                      if ((flags & 1) != 0) {
+
+                          dark_accent_color = stream.readInt32(exception);
+
+                      }
+
+                      if ((flags & 2) != 0) {
+
+                          dark_colors = readIntVector(stream, exception);
+
+                      }
+
+                  }
+
+
+                  public void serializeToStream(AbstractSerializedData stream) {
+
+                      stream.writeInt32(constructor);
+
+                      stream.writeInt32(flags);
+
+                      stream.writeInt64(collectible_id);
+
+                      stream.writeInt64(gift_emoji_id);
+
+                      stream.writeInt64(background_emoji_id);
+
+                      stream.writeInt32(accent_color);
+
+                      writeIntVector(stream, colors);
+
+                      if ((flags & 1) != 0) {
+
+                          stream.writeInt32(dark_accent_color);
+
+                      }
+
+                      if ((flags & 2) != 0) {
+
+                          writeIntVector(stream, dark_colors);
+
+                      }
+
+                  }
+
+
+                  private ArrayList<Integer> readIntVector(AbstractSerializedData stream, boolean exception) {
+
+                      ArrayList<Integer> result = new ArrayList<>();
+
+                      int magic = stream.readInt32(exception);
+
+                      if (magic != 0x1cb5c415) {
+
+                          if (exception) {
+
+                              throw new RuntimeException(String.format("wrong Vector magic, got %x", magic));
+
+                          }
+
+                          return result;
+
+                      }
+
+                      int count = stream.readInt32(exception);
+
+                      for (int a = 0; a < count; a++) {
+
+                          result.add(stream.readInt32(exception));
+
+                      }
+
+                      return result;
+
+                  }
+
+
+                  private void writeIntVector(AbstractSerializedData stream, ArrayList<Integer> vector) {
+
+                      stream.writeInt32(0x1cb5c415);
+
+                      int count = vector == null ? 0 : vector.size();
+
+                      stream.writeInt32(count);
+
+                      for (int a = 0; a < count; a++) {
+
+                          stream.writeInt32(vector.get(a));
+
+                      }
+
+                  }
+
+              }
+          ''')
           # UserFull: SPlus constructor 0xc577b5ad. Same head as pinned,
           # then theme is a ChatTheme object, no premium_gifts vector,
           # and a longer flags2 tail. Serialize stays pinned form via
@@ -1461,12 +1611,15 @@ jobs:
           grep -q "isClientActivated" TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
           grep -q "isClientActivated" TMessagesProj/src/main/java/org/telegram/messenger/DownloadController.java
           test -n "$(find TMessagesProj/src/main/java -name DestinationLanguageSettings.java)"
-          for ctor in 0x274db727 0xc577b5ad 0x594c64b5 0x2f5a5335 0x280d096f 0x72ccc23d 0x19c2f763 0x63c66506 0xa676a322 0x02dfaf58 0x86e18161 0x6ca9c2e9 0x0cde3739 0xa0fda762; do
+          for ctor in 0xb54b5acf 0xb8ea86a9 0xb9c0639a 0x274db727 0xc577b5ad 0x594c64b5 0x2f5a5335 0x280d096f 0x72ccc23d 0x19c2f763 0x63c66506 0xa676a322 0x02dfaf58 0x86e18161 0x6ca9c2e9 0x0cde3739 0xa0fda762; do
             grep -q "$ctor" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing SPlus constructor $ctor"; exit 1; }
           done
           grep -q "splus_user_type" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -q "class TL_userFull_splus" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -q "class TL_messageMediaPayment" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "class TL_inputPeerColorCollectible" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "class TL_peerColorCollectible" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "collectible_id" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           ! grep -Eq "0x983f9745|0x7852834e|0x25939651|0x4222fa74|0x29ee847a" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -q "CUSTOM_EMOJI = false" TMessagesProj/src/main/java/org/telegram/messenger/Compat.java
           test "$(grep -c 'Compat.CUSTOM_EMOJI' TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java)" = "3"
