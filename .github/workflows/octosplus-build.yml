@@ -1941,7 +1941,7 @@ jobs:
           # local cache, mark unsupported, never send the requests.
           edit("TMessagesProj/src/main/java/org/telegram/messenger/SavedMessagesController.java", [
               (r"        dialogsLoading = true;\n\n        TLRPC\.TL_messages_getSavedDialogs req = new TLRPC\.TL_messages_getSavedDialogs\(\);",
-               "        unsupported = true;\n        dialogsLoaded = true;\n        dialogsEndReached = true;\n        updateAllDialogs(true);\n        return;\n\n        TLRPC.TL_messages_getSavedDialogs req = new TLRPC.TL_messages_getSavedDialogs();", 1),
+               "        unsupported = true;\n        dialogsLoaded = true;\n        dialogsEndReached = true;\n        updateAllDialogs(true);\n        if (unsupported) {\n            return;\n        }\n\n        TLRPC.TL_messages_getSavedDialogs req = new TLRPC.TL_messages_getSavedDialogs();", 1),
           ])
           edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/SavedMessagesController.java", [
               (r"        TLRPC\.TL_messages_getSavedHistory req = new TLRPC\.TL_messages_getSavedHistory\(\);\n",
