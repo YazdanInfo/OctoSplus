@@ -122,7 +122,7 @@ jobs:
                   print("DNS domain repointed in", jf)
           # FCM off: never register a Firebase token with SPlus
           edit("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
-              (r"(public void registerForPush\(int pushType, String token, String tag\) \{)", r"\1\n        if (true) return;", 1),
+              (r"(public void registerForPush\(@PushListenerController\.PushType int pushType, String regid\) \{)", r"\1\n        if (true) return;", 1),
           ])
           # Debug build keeps the real package, arm64 only, OctoSplus filename
           edit("TMessagesProj_App/build.gradle", [
