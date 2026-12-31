@@ -589,12 +589,14 @@ jobs:
           # gift_emoji_id:long background_emoji_id:long
           # accent_color:int colors:Vector<int>
           # dark_accent_color:flags.0?int dark_colors:flags.1?Vector<int>
-          # Base peerColor#b54b5acf stays untouched.
+          # Pinned TL_peerColor has no switch: TLdeserialize is an
+          # if-check on constructor, so replace that whole method.
+          # Base peerColor read and serialize stay untouched.
           edit_class("public static class TL_peerColor extends TLObject {", [
               (r"public long background_emoji_id;",
                "public long background_emoji_id;\n\n        public long collectible_id;\n\n        public long gift_emoji_id;\n\n        public int accent_color;\n\n        public ArrayList<Integer> colors = new ArrayList<>();\n\n        public int dark_accent_color;\n\n        public ArrayList<Integer> dark_colors = new ArrayList<>();"),
-              (r"switch \(constructor\) \{",
-               "switch (constructor) {\n\n                case 0xb8ea86a9:\n\n                    result = new TL_inputPeerColorCollectible();\n\n                    break;\n\n                case 0xb9c0639a:\n\n                    result = new TL_peerColorCollectible();\n\n                    break;"),
+              (r"public static TL_peerColor TLdeserialize\(AbstractSerializedData stream, int constructor, boolean exception\) \{.*?TL_peerColor result = new TL_peerColor\(\);\s+result\.readParams\(stream, exception\);\s+return result;\s+\}",
+               "public static TL_peerColor TLdeserialize(AbstractSerializedData stream, int constructor, boolean exception) {\n\n            TL_peerColor result = null;\n\n            switch (constructor) {\n\n                case TL_peerColor.constructor:\n\n                    result = new TL_peerColor();\n\n                    break;\n\n                case 0xb8ea86a9:\n\n                    result = new TL_inputPeerColorCollectible();\n\n                    break;\n\n                case 0xb9c0639a:\n\n                    result = new TL_peerColorCollectible();\n\n                    break;\n\n            }\n\n            if (result == null) {\n\n                if (exception) {\n\n                    throw new RuntimeException(String.format(\"can't parse magic %x in TL_peerColor\", constructor));\n\n                } else {\n\n                    return null;\n\n                }\n\n            }\n\n            result.readParams(stream, exception);\n\n            return result;\n\n        }"),
           ])
           insert_after_class("public static class TL_peerColor extends TLObject {", '''    public static class TL_inputPeerColorCollectible extends TL_peerColor {
 
