@@ -517,6 +517,26 @@ jobs:
           APK="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' -print -quit)"
           test -n "$APK"
           ls -lh "$APK"
+          python3 - "$APK" <<'PY'
+          import json, pathlib, sys, zipfile
+          apk = pathlib.Path(sys.argv[1])
+          info = {
+              "apkm_version": 5,
+              "apk_title": "OctoSplus",
+              "release_version": "0.1.0",
+              "version_code": 1,
+              "package_name": "io.github.yazdaninfo.octosplus",
+              "min_api": 21,
+              "target_api": 33,
+              "arches": ["arm64-v8a"],
+          }
+          apkm = pathlib.Path("OctoSplus.apkm")
+          with zipfile.ZipFile(apkm, "w", zipfile.ZIP_DEFLATED) as z:
+              z.write(apk, "base.apk")
+              z.writestr("info.json", json.dumps(info))
+          print("APKM created", apkm, apkm.stat().st_size)
+          PY
+          ls -lh OctoSplus.apkm
 
       - name: Upload APK and log
         if: always()
@@ -525,5 +545,6 @@ jobs:
           name: OctoSplus-apk
           path: |
             TMessagesProj_App/build/outputs/apk/**/*.apk
+            OctoSplus.apkm
             build.log
           if-no-files-found: warn
