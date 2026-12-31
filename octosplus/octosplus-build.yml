@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -2219,14 +2219,27 @@ jobs:
           print("APKM created", apkm, apkm.stat().st_size)
           PY
           ls -lh OctoSplus.apkm
+          cp "$APK" OctoSplus.apk
+          ls -lh OctoSplus.apk OctoSplus.apkm
 
-      - name: Upload APK and log
+      - name: Upload APK and APKM
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: OctoSplus-apk
           path: |
-            TMessagesProj_App/build/outputs/apk/**/*.apk
+            OctoSplus.apk
             OctoSplus.apkm
             build.log
           if-no-files-found: warn
+
+      - name: Publish APK and APKM release
+        if: success() && inputs.mode != 'inspect'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "OctoSplus build ${{ github.run_number }}" --notes "OctoSplus APK and APKM from build ${{ github.run_number }}, commit ${{ github.sha }}."
+          gh release upload "$TAG" OctoSplus.apk OctoSplus.apkm --clobber
+          echo "APK: https://github.com/${{ github.repository }}/releases/download/$TAG/OctoSplus.apk"
+          echo "APKM: https://github.com/${{ github.repository }}/releases/download/$TAG/OctoSplus.apkm"
