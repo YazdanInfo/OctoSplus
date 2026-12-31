@@ -224,6 +224,38 @@ jobs:
                   if t != old:
                       jf.write_text(t, encoding="utf-8")
                       print("SPlus link/branding sweep in", jf)
+          # AAPT rejects a string with several non-positional substitutions.
+          # Number them in order, which keeps the same argument order.
+          fmt_re = re.compile(r'%(?:(\d+)\$)?[-#+0]*\d*(?:\.\d+)?[sSdDfFeEgGxXoOcCbB%]')
+          def positionalize(text):
+              specs = [m for m in fmt_re.finditer(text) if not m.group(0).endswith('%')]
+              if len(specs) < 2 or all(m.group(1) for m in specs):
+                  return text, 0
+              counter = [0]
+              def repl(m):
+                  if m.group(0).endswith('%') or m.group(1):
+                      return m.group(0)
+                  counter[0] += 1
+                  return '%' + str(counter[0]) + '$' + m.group(0)[1:]
+              return fmt_re.sub(repl, text), 1
+          fixed_strings = [0]
+          for pattern in ["TMessagesProj/src/main/res/values*/*.xml", "TMessagesProj_App/src/main/res/values*/*.xml"]:
+              for xf in root.glob(pattern):
+                  t = xf.read_text(encoding="utf-8", errors="ignore")
+                  def fix_element(m):
+                      if 'formatted="false"' in m.group(1):
+                          return m.group(0)
+                      inner, changed = positionalize(m.group(2))
+                      fixed_strings[0] += changed
+                      return m.group(1) + inner + m.group(3)
+                  t2 = re.sub(r'(<string\b[^>]*>)(.*?)(</string>)', fix_element, t, flags=re.S)
+                  t2 = re.sub(r'(<item\b[^>]*>)(.*?)(</item>)', fix_element, t2, flags=re.S)
+                  if t2 != t:
+                      xf.write_text(t2, encoding="utf-8")
+                      print("positional format strings fixed in", xf)
+          print("positional format strings fixed total", fixed_strings[0])
+          if fixed_strings[0] < 1:
+              sys.exit("FAILED no non-positional format strings found, AAPT fix not applied")
           # Feature parity: supported SPlus features stay on, Telegram-only
           # services stay off, notifications use the persistent connection.
           edit("TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java", [
