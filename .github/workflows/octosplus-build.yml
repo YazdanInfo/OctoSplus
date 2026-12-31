@@ -86,8 +86,8 @@ jobs:
           # Package and version
           edit("gradle.properties", [
               (r"APP_PACKAGE=.*", "APP_PACKAGE=io.github.yazdaninfo.octosplus", 1),
-              (r"APP_VERSION_NAME=.*", "APP_VERSION_NAME=0.1.3", 1),
-              (r"APP_VERSION_CODE=.*", "APP_VERSION_CODE=4", 1),
+              (r"APP_VERSION_NAME=.*", "APP_VERSION_NAME=0.1.4", 1),
+              (r"APP_VERSION_CODE=.*", "APP_VERSION_CODE=5", 1),
           ])
           # App name
           edit("TMessagesProj/src/main/java/org/telegram/ui/ManageLinksActivity.java", [
@@ -1851,12 +1851,6 @@ jobs:
               (r"if \(applying \|\| !isChannel && !getUserConfig\(\)\.isPremium\(\)\) \{",
                "if (applying) {", 1),
           ])
-          # PeerColor buttonClick gate was rewritten above to a Pro
-          # alert. Remove that alert gate so apply actually runs.
-          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java", [
-              (r"            if \(!getUserConfig\(\)\.isPremium\(\)\) \{\n                showDialog\(new AlertDialog\.Builder\(getContext\(\), getResourceProvider\(\)\)\.setTitle\(\"Soroush Plus Pro\"\)\.setMessage\(\"Name and profile colors need Soroush Plus Pro on this account\.\"\)\.setPositiveButton\(LocaleController\.getString\(R\.string\.OK\), null\)\.create\(\)\);\n                return;\n            \}\n",
-               ""),
-          ])
           # Emoji/sticker spam and dead Telegram-only fetches from logs.
           edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java", [
               (r"    public static CharSequence replaceWithRestrictedEmoji\(CharSequence cs, Paint\.FontMetricsInt fontMetrics, Runnable update\) \{\n        if \(SharedConfig\.useSystemEmoji \|\| cs == null \|\| cs\.length\(\) == 0\) \{",
@@ -1923,6 +1917,69 @@ jobs:
                "        } else if ((\"t.me\".equals(host) || \"telegram.me\".equals(host)) && uri.getPath() != null && uri.getPath().startsWith(\"/addtheme/\")) {\n            return true;\n        } else if (false) {\n            String path = uri.getPath();\n            if (path != null && path.length() > 1) {\n                if (all) {\n                    return true;\n                }\n                path = path.substring(1).toLowerCase();\n                if (path.equals(\"iv\") || path.startsWith(\"s/\")) {"),
           ])
 
+          # Log errors 0.1.3 device pass: dead SPlus fetches, saved
+          # dialogs/history fallback to local cache, forward from_peer,
+          # edit quick reply flag strip. Server has none of these
+          # functions, calls only spam NOT_SUPPORTED or BAD_REQUEST.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java", [
+              (r"    public void loadPremiumPromo\(boolean cache\) \{\n",
+               "    public void loadPremiumPromo(boolean cache) {\n        if (true) {\n            return;\n        }\n"),
+              (r"    private void loadAvatarConstructor\(boolean profile\) \{\n",
+               "    private void loadAvatarConstructor(boolean profile) {\n        if (true) {\n            return;\n        }\n"),
+              (r"    public void loadReplyIcons\(\) \{\n",
+               "    public void loadReplyIcons() {\n        if (true) {\n            return;\n        }\n"),
+              (r"    public void loadRestrictedStatusEmojis\(\) \{\n",
+               "    public void loadRestrictedStatusEmojis() {\n        if (true) {\n            return;\n        }\n"),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java", [
+              (r"        loadingSavedReactions = true;\n        loadedSavedReactions = true;\n\n        boolean loadFromServer = true;",
+               "        loadingSavedReactions = true;\n        loadedSavedReactions = true;\n\n        boolean loadFromServer = false;", 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/BirthdayController.java", [
+              (r"    public void check\(\) \{\n        if \(loading\) return;\n",
+               "    public void check() {\n        if (true) {\n            return;\n        }\n        if (loading) return;\n"),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/ringtone/RingtoneDataStore.java", [
+              (r"        boolean needReload = force \|\| System\.currentTimeMillis\(\) - lastReloadTimeMs > reloadTimeoutMs;",
+               "        boolean needReload = false;", 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Business/QuickRepliesController.java", [
+              (r"    public void load\(\) \{\n",
+               "    public void load() {\n        if (true) {\n            loaded = true;\n            return;\n        }\n"),
+          ])
+          # Saved dialogs/history: SPlus has no such functions. Keep
+          # local cache, mark unsupported, never send the requests.
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/SavedMessagesController.java", [
+              (r"        dialogsLoading = true;\n\n        TLRPC\.TL_messages_getSavedDialogs req = new TLRPC\.TL_messages_getSavedDialogs\(\);",
+               "        unsupported = true;\n        dialogsLoaded = true;\n        dialogsEndReached = true;\n        updateAllDialogs(true);\n        return;\n\n        TLRPC.TL_messages_getSavedDialogs req = new TLRPC.TL_messages_getSavedDialogs();", 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/SavedMessagesController.java", [
+              (r"        TLRPC\.TL_messages_getSavedHistory req = new TLRPC\.TL_messages_getSavedHistory\(\);\n",
+               "        if (true) {\n            ArrayList<Utilities.Callback<Boolean>> callbacks = checkMessagesCallbacks.get(did);\n            checkMessagesCallbacks.remove(did);\n            boolean hasMessages = savedDialog != null && savedDialog.messagesCount > 0;\n            if (callbacks != null) {\n                for (int i = 0; i < callbacks.size(); ++i) {\n                    callbacks.get(i).run(hasMessages);\n                }\n            }\n            return;\n        }\n        TLRPC.TL_messages_getSavedHistory req = new TLRPC.TL_messages_getSavedHistory();\n"),
+          ])
+          # Dead request types whose callers live in files too large
+          # to anchor safely: answer locally with the same error the
+          # server gave, no network round trip, callbacks still run.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java", [
+              (r"    private void sendRequestInternal\(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken\) \{\n",
+               "    private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {\n        if (object instanceof TLRPC.TL_messages_getEmojiGroups || object instanceof TLRPC.TL_messages_getEmojiStickerGroups || object instanceof TLRPC.TL_channels_getSendAs || object instanceof TLRPC.TL_account_getReactionsNotifySettings || object instanceof TLRPC.TL_account_installTheme) {\n            TLRPC.TL_error octoError = new TLRPC.TL_error();\n            octoError.code = 422;\n            octoError.text = \"NOT_SUPPORTED\";\n            Utilities.stageQueue.postRunnable(() -> {\n                if (onComplete != null) {\n                    onComplete.run(null, octoError);\n                } else if (onCompleteTimestamp != null) {\n                    onCompleteTimestamp.run(null, octoError, 0);\n                }\n            });\n            return;\n        }\n"),
+          ])
+          # Forward: empty from_peer is rejected by SPlus for user and
+          # group sources. Send the real source peer both places.
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java", [
+              (r"                    \} else \{\n                        req\.from_peer = new TLRPC\.TL_inputPeerEmpty\(\);\n                    \}\n                    req\.random_id = randomIds;",
+               "                    } else {\n                        req.from_peer = getMessagesController().getInputPeer(msgObj.getDialogId());\n                    }\n                    req.random_id = randomIds;", 1),
+              (r"                        \} else \{\n                            reqSend\.from_peer = new TLRPC\.TL_inputPeerEmpty\(\);\n                        \}\n                    \} else \{\n                        reqSend\.from_peer = new TLRPC\.TL_inputPeerEmpty\(\);\n                    \}\n                    reqSend\.id\.add\(fwdId\);",
+               "                        } else {\n                            reqSend.from_peer = getMessagesController().getInputPeer(peerId);\n                        }\n                    } else {\n                        reqSend.from_peer = getMessagesController().getInputPeer(peerId);\n                    }\n                    reqSend.id.add(fwdId);", 1),
+              (r"                \} else \{\n                    reqSend\.from_peer = new TLRPC\.TL_inputPeerEmpty\(\);\n                \}\n                reqSend\.silent = newMsg\.silent;",
+               "                } else {\n                    reqSend.from_peer = getMessagesController().getInputPeer(retryMessageObject.getDialogId());\n                }\n                reqSend.silent = newMsg.silent;", 1),
+          ])
+          # Edit: SPlus editMessage has no quick reply shortcut field.
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java", [
+              (r"        if \(messageObject\.messageOwner != null && \(messageObject\.messageOwner\.flags & 1073741824\) != 0\) \{\n            req\.quick_reply_shortcut_id = messageObject\.messageOwner\.quick_reply_shortcut_id;\n            req\.flags \|= 131072;\n        \}\n",
+               "", 1),
+          ])
+
           # Native code only for the ABI we ship, no x86 or 32-bit build risk.
           # ccache is only a compiler cache. Upstream runs which ccache in
           # getCCacheExecutable and throws if it is missing, which kills
@@ -1956,8 +2013,8 @@ jobs:
           grep -m1 "int LAYER" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -qx '#define PFS_ENABLED 0' TMessagesProj/jni/tgnet/Defines.h
           grep -q 'defaultPorts = new int32_t\[4\] {-1, -1, -1, -1}' TMessagesProj/jni/tgnet/Datacenter.h
-          grep -qx 'APP_VERSION_NAME=0.1.3' gradle.properties
-          grep -qx 'APP_VERSION_CODE=4' gradle.properties
+          grep -qx 'APP_VERSION_NAME=0.1.4' gradle.properties
+          grep -qx 'APP_VERSION_CODE=5' gradle.properties
           test "$(grep -c '185.60.137.29", 8443, TcpAddressFlagStatic' TMessagesProj/jni/tgnet/ConnectionsManager.cpp)" = "1"
           grep -q '{1, "185.60.137.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
           grep -q '{2, "185.60.137.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
@@ -2050,7 +2107,7 @@ jobs:
           test "$(grep -c 'Compat.CUSTOM_EMOJI' TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java)" = "3"
           grep -q "Compat.CUSTOM_EMOJI ? rowCount++" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           grep -q "colorPickerRow = rowCount++" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
-          ! grep -q "Name and profile colors need Soroush Plus Pro" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+          grep -q "Name and profile colors need Soroush Plus Pro" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           ! grep -q "new PremiumFeatureBottomSheet" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           grep -q "return currentUser.premium;" TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
           ! grep -R -q '"OctoGram"' TMessagesProj/src/main/java
@@ -2074,6 +2131,13 @@ jobs:
           grep -q "TranslatorProvider.GOOGLE.getValue" TMessagesProj/src/main/java/it/octogram/android/OctoConfig.java
           grep -q "setConnectTimeout(15000)" TMessagesProj/src/main/java/it/octogram/android/http/StandardHTTPRequest.java
           grep -q "0xc387c04e" TMessagesProj/src/main/java/org/telegram/tgnet/tl/TL_stories.java
+          grep -q "TL_messages_getEmojiGroups" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
+          grep -q "TL_account_installTheme" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
+          grep -q "boolean needReload = false;" TMessagesProj/src/main/java/org/telegram/messenger/ringtone/RingtoneDataStore.java
+          grep -q "boolean loadFromServer = false;" TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java
+          grep -q "req.from_peer = getMessagesController().getInputPeer(msgObj.getDialogId())" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+          ! grep -q "req.quick_reply_shortcut_id" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+          grep -q "dialogsEndReached = true;" TMessagesProj/src/main/java/org/telegram/messenger/SavedMessagesController.java
 
           python3 - <<'PYBRAND'
           import pathlib, re, sys
@@ -2204,8 +2268,8 @@ jobs:
           info = {
               "apkm_version": 5,
               "apk_title": "OctoSplus",
-              "release_version": props.get("APP_VERSION_NAME", "0.1.3").strip(),
-              "version_code": int(props.get("APP_VERSION_CODE", "4").strip()) * 10 + 5,
+              "release_version": props.get("APP_VERSION_NAME", "0.1.4").strip(),
+              "version_code": int(props.get("APP_VERSION_CODE", "5").strip()) * 10 + 5,
               "package_name": props.get("APP_PACKAGE", "io.github.yazdaninfo.octosplus").strip(),
               "min_api": sdk_value("minSdk", 21),
               "target_api": sdk_value("targetSdk", 33),
