@@ -47,6 +47,16 @@ jobs:
                       sys.exit(f"FAILED {path}: {pat} matched {n}, wanted {want}")
                   t = t2
               p.write_text(t, encoding="utf-8")
+          def edit_exact(path, pairs):
+              p = root / path
+              t = p.read_text(encoding="utf-8")
+              for pat, rep in pairs:
+                  t2, n = re.subn(pat, lambda m, r=rep: r, t, flags=re.S)
+                  print(path, pat[:60], "exact replacements", n)
+                  if n != 1:
+                      sys.exit(f"FAILED exact {path}: {pat} matched {n}, wanted 1")
+                  t = t2
+              p.write_text(t, encoding="utf-8")
           # Layer: base is 181, SPlus speaks 182, advertise 182
           edit("TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java", [
               (r"public static final int LAYER = 181;", "public static final int LAYER = 182;", 1),
@@ -68,8 +78,8 @@ jobs:
           # Package and version
           edit("gradle.properties", [
               (r"APP_PACKAGE=.*", "APP_PACKAGE=io.github.yazdaninfo.octosplus", 1),
-              (r"APP_VERSION_NAME=.*", "APP_VERSION_NAME=0.1.0", 1),
-              (r"APP_VERSION_CODE=.*", "APP_VERSION_CODE=1", 1),
+              (r"APP_VERSION_NAME=.*", "APP_VERSION_NAME=0.1.1", 1),
+              (r"APP_VERSION_CODE=.*", "APP_VERSION_CODE=2", 1),
           ])
           # App name
           edit("TMessagesProj/src/main/java/org/telegram/ui/ManageLinksActivity.java", [
@@ -87,7 +97,17 @@ jobs:
           cm = root / "TMessagesProj/jni/tgnet/ConnectionsManager.cpp"
           cmt = cm.read_text(encoding="utf-8", errors="ignore")
           dc_table = '''void ConnectionsManager::initDatacenters() {
-              Datacenter *datacenter;
+              // OctoSplus: SPlus DCs only. Drop stale Telegram DCs loaded
+              // from tgnet.dat and replace stale addresses on every start,
+              // preserving the Datacenter objects and their auth keys.
+              for (auto it = datacenters.begin(); it != datacenters.end();) {
+                  uint32_t id = it->first;
+                  if (id != 1 && id != 2 && id != 4 && id != 6 && id != 8) {
+                      it = datacenters.erase(it);
+                  } else {
+                      ++it;
+                  }
+              }
               struct DcTableEntry { uint32_t id; const char *mediaAddress; };
               DcTableEntry table[] = {
                   {1, "185.60.137.28"},
@@ -97,12 +117,21 @@ jobs:
                   {8, "185.60.137.28"}
               };
               for (auto &entry : table) {
-                  if (datacenters.find(entry.id) == datacenters.end()) {
+                  Datacenter *datacenter;
+                  auto found = datacenters.find(entry.id);
+                  if (found == datacenters.end()) {
                       datacenter = new Datacenter(instanceNum, entry.id);
-                      datacenter->addAddressAndPort("185.60.137.29", 8443, 0, "");
-                      datacenter->addAddressAndPort(entry.mediaAddress, 8443, TcpAddressFlagDownload, "");
                       datacenters[entry.id] = datacenter;
+                  } else {
+                      datacenter = found->second;
                   }
+                  std::vector<TcpAddress> normal;
+                  normal.emplace_back("185.60.137.29", 8443, TcpAddressFlagStatic, "");
+                  datacenter->replaceAddresses(normal, 0);
+                  std::vector<TcpAddress> media;
+                  media.emplace_back(entry.mediaAddress, 8443, TcpAddressFlagDownload | TcpAddressFlagStatic, "");
+                  datacenter->replaceAddresses(media, TcpAddressFlagDownload);
+                  datacenter->resetAddressAndPortNum();
               }
           }
 
@@ -160,6 +189,182 @@ jobs:
           # and javac rejects it. It is not a null check typo.
           edit("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
               (r"(public void registerForPush\(@PushListenerController\.PushType int pushType, String regid\) \{)", r"\1\n        // OctoSplus: always skip FCM registration, see Compat.FCM_PUSH.\n        if (regid == null || regid != null) return;", 1),
+          ])
+          # Login fixes from SPlusthon comparison, 2026-12-31.
+          # SPlusthon uses one auth key, WSS 443, empty lang_pack, empty
+          # CodeSettings, and no pre-login get_me. tgnet defaults differ:
+          # PFS temp keys, port cycling to raw 443/5222, Telegram TL_config,
+          # lang_pack android with params, Test Backend, empty country.
+          edit_exact("TMessagesProj/jni/tgnet/Defines.h", [
+              (r"#define PFS_ENABLED 1", "#define PFS_ENABLED 0"),
+          ])
+          edit_exact("TMessagesProj/jni/tgnet/Datacenter.h", [
+              (r"const int32_t \*defaultPorts = new int32_t\[4\] \{-1, 443, 5222, -1\};",
+               "const int32_t *defaultPorts = new int32_t[4] {-1, -1, -1, -1};"),
+          ])
+          # SPlus TL_config: constructor e8069a50, me_url_prefixes vector
+          # after me_url_prefix. Native first.
+          edit_exact("TMessagesProj/jni/tgnet/ApiScheme.h", [
+              (r"static const uint32_t constructor = 0xcc1a241e;",
+               "static const uint32_t constructor = 0xe8069a50;"),
+              (r"    std::string me_url_prefix;\n",
+               "    std::string me_url_prefix;\n    std::vector<std::string> me_url_prefixes;\n"),
+          ])
+          edit_exact("TMessagesProj/jni/tgnet/ApiScheme.cpp", [
+              (r"    me_url_prefix = stream->readString\(&error\);\n",
+               "    me_url_prefix = stream->readString(&error);\n"
+               "    uint32_t prefixesMagic = stream->readUint32(&error);\n"
+               "    if (prefixesMagic != 0x1cb5c415) {\n"
+               "        error = true;\n"
+               "        if (LOGS_ENABLED) DEBUG_FATAL(\"wrong Vector magic in TL_config me_url_prefixes, got %x\", prefixesMagic);\n"
+               "        return;\n"
+               "    }\n"
+               "    int32_t prefixesCount = stream->readInt32(&error);\n"
+               "    for (int32_t a = 0; a < prefixesCount; a++) {\n"
+               "        me_url_prefixes.push_back(stream->readString(&error));\n"
+               "    }\n"),
+              (r"    stream->writeString\(me_url_prefix\);\n",
+               "    stream->writeString(me_url_prefix);\n"
+               "    stream->writeInt32(0x1cb5c415);\n"
+               "    stream->writeInt32((int32_t) me_url_prefixes.size());\n"
+               "    for (size_t a = 0; a < me_url_prefixes.size(); a++) {\n"
+               "        stream->writeString(me_url_prefixes[a]);\n"
+               "    }\n"),
+          ])
+          # Java TL_config, same constructor and field order. Print the
+          # block first so a pattern miss is diagnosable from the log.
+          tlrpc_path = root / "TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java"
+          tlrpc_text = tlrpc_path.read_text(encoding="utf-8")
+          cfg_at = tlrpc_text.find("0xcc1a241e")
+          print("TL_config java constructor at", cfg_at)
+          if cfg_at >= 0:
+              print(tlrpc_text[max(0, cfg_at - 200):cfg_at + 1200])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java", [
+              (r"public static final int constructor = 0xcc1a241e;",
+               "public static final int constructor = 0xe8069a50;"),
+              (r"public String me_url_prefix;",
+               "public String me_url_prefix;\n        public ArrayList<String> me_url_prefixes = new ArrayList<>();"),
+              (r"me_url_prefix = stream\.readString\(error\);",
+               "me_url_prefix = stream.readString(error);\n"
+               "            int prefixesMagic = stream.readInt32(error);\n"
+               "            if (prefixesMagic != 0x1cb5c415) {\n"
+               "                error[0] = true;\n"
+               "                return;\n"
+               "            }\n"
+               "            int prefixesCount = stream.readInt32(error);\n"
+               "            for (int a = 0; a < prefixesCount; a++) {\n"
+               "                me_url_prefixes.add(stream.readString(error));\n"
+               "            }"),
+              (r"stream\.writeString\(me_url_prefix\);",
+               "stream.writeString(me_url_prefix);\n"
+               "            stream.writeInt32(0x1cb5c415);\n"
+               "            stream.writeInt32(me_url_prefixes.size());\n"
+               "            for (int a = 0; a < me_url_prefixes.size(); a++) {\n"
+               "                stream.writeString(me_url_prefixes.get(a));\n"
+               "            }"),
+          ])
+          # Test Backend off, persisted state sanitized, current DC valid,
+          # initConnection matches SPlusthon: empty lang_pack, no params.
+          edit_exact("TMessagesProj/jni/tgnet/ConnectionsManager.cpp", [
+              (r"            testBackend = buffer->readBool\(nullptr\);",
+               "            buffer->readBool(nullptr);\n            testBackend = false;"),
+              (r"void ConnectionsManager::switchBackend\(bool restart\) \{.*?\n\}\n",
+               "void ConnectionsManager::switchBackend(bool restart) {\n"
+               "    scheduleTask([&, restart] {\n"
+               "        testBackend = false;\n"
+               "        saveConfig();\n"
+               "        if (restart) {\n"
+               "            exit(1);\n"
+               "        }\n"
+               "    });\n"
+               "}\n"),
+              (r"    initDatacenters\(\);\n\n    if \(\(!datacenters\.empty\(\) && currentDatacenterId == 0\) \|\| pushSessionId == 0\) \{",
+               "    initDatacenters();\n"
+               "    if (currentDatacenterId != 1 && currentDatacenterId != 2 && currentDatacenterId != 4 && currentDatacenterId != 6 && currentDatacenterId != 8) {\n"
+               "        currentDatacenterId = 2;\n"
+               "    }\n\n"
+               "    if ((!datacenters.empty() && currentDatacenterId == 0) || pushSessionId == 0) {"),
+              (r'request->lang_pack = "android";', 'request->lang_pack = "";'),
+              (r"\n            auto jsonObject = new TL_jsonObject\(\);.*?            request->flags \|= 2;\n",
+               "\n            // OctoSplus: no initConnection params, match SPlusthon.\n"),
+          ])
+          edit_exact("TMessagesProj/jni/tgnet/Handshake.cpp", [
+              (r"            if \(ConnectionsManager::getInstance\(currentDatacenter->instanceNum\)\.testBackend\) \{\n                tl_p_q_inner_data->dc = 10000 \+ currentDatacenter->datacenterId;\n            \} else \{\n                tl_p_q_inner_data->dc = currentDatacenter->datacenterId;\n            \}",
+               "            tl_p_q_inner_data->dc = currentDatacenter->datacenterId;"),
+              (r"            if \(handshakeType == HandshakeTypeMediaTemp\) \{\n                if \(ConnectionsManager::getInstance\(currentDatacenter->instanceNum\)\.testBackend\) \{\n                    tl_p_q_inner_data_temp->dc = -\(10000 \+ currentDatacenter->datacenterId\);\n                \} else \{\n                    tl_p_q_inner_data_temp->dc = -currentDatacenter->datacenterId;\n                \}\n            \} else \{\n                if \(ConnectionsManager::getInstance\(currentDatacenter->instanceNum\)\.testBackend\) \{\n                    tl_p_q_inner_data_temp->dc = 10000 \+ currentDatacenter->datacenterId;\n                \} else \{\n                    tl_p_q_inner_data_temp->dc = currentDatacenter->datacenterId;\n                \}\n            \}",
+               "            if (handshakeType == HandshakeTypeMediaTemp) {\n"
+               "                tl_p_q_inner_data_temp->dc = -currentDatacenter->datacenterId;\n"
+               "            } else {\n"
+               "                tl_p_q_inner_data_temp->dc = currentDatacenter->datacenterId;\n"
+               "            }"),
+          ])
+          # LoginActivity: no Test Backend, Iran default, setCountry bug,
+          # empty CodeSettings, no flashcall permissions, no session
+          # cleanup or DC hopping before sendCode.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java", [
+              (r"final boolean allowTestBackend = true; // BuildVars\.DEBUG_VERSION;",
+               "final boolean allowTestBackend = false; // OctoSplus: no Telegram test backend."),
+              (r"country = null;//telephonyManager\.getSimCountryIso\(\)\.toUpperCase\(\);",
+               'country = "IR";'),
+              (r"        private void setCountry\(HashMap<String, String> languageMap, String country\) \{.*?\n        \}\n",
+               "        private void setCountry(HashMap<String, String> languageMap, String country) {\n"
+               "            if (country != null && countriesArray != null) {\n"
+               "                for (int i = 0; i < countriesArray.size(); i++) {\n"
+               "                    CountrySelectActivity.Country countryWithCode = countriesArray.get(i);\n"
+               "                    if (countryWithCode != null && country.equals(countryWithCode.shortname)) {\n"
+               "                        selectCountry(countryWithCode);\n"
+               "                        break;\n"
+               "                    }\n"
+               "                }\n"
+               "            }\n"
+               "        }\n"),
+              (r"                        if \(activityMode == MODE_CHANGE_PHONE_NUMBER\) \{",
+               "                        if (currentCountry != null && \"IR\".equals(currentCountry.shortname)) {\n"
+               "                            for (CountrySelectActivity.Country c : countriesArray) {\n"
+               "                                if (\"IR\".equals(c.shortname)) {\n"
+               "                                    selectCountry(c);\n"
+               "                                    break;\n"
+               "                                }\n"
+               "                            }\n"
+               "                        }\n"
+               "                        if (activityMode == MODE_CHANGE_PHONE_NUMBER) {"),
+              (r"            TLRPC\.TL_codeSettings settings = new TLRPC\.TL_codeSettings\(\);.*?            TLObject req;",
+               "            TLRPC.TL_codeSettings settings = new TLRPC.TL_codeSettings();\n"
+               "            // OctoSplus: empty CodeSettings, match SPlusthon.\n"
+               "            SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences(\"mainconfig\", Activity.MODE_PRIVATE);\n"
+               "            preferences.edit().remove(\"sms_hash_code\").remove(\"sms_hash\").apply();\n\n"
+               "            TLObject req;"),
+              (r"    private boolean checkPermissions = true;",
+               "    private boolean checkPermissions = false;"),
+              (r"                checkPermissions = true;\n                checkShowPermissions = true;",
+               "                checkPermissions = false;\n                checkShowPermissions = false;"),
+              (r"                ConnectionsManager\.getInstance\(currentAccount\)\.cleanup\(false\);\n",
+               "                // OctoSplus: do not recreate sessions before sendCode.\n"),
+              (r"ConnectionsManager\.RequestFlagFailOnServerErrors \| ConnectionsManager\.RequestFlagWithoutLogin \| ConnectionsManager\.RequestFlagTryDifferentDc \| ConnectionsManager\.RequestFlagEnableUnauthorized",
+               "ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin | ConnectionsManager.RequestFlagEnableUnauthorized"),
+          ])
+          # No pre-login langpack or auto-download requests.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java", [
+              (r"    public void loadRemoteLanguages\(final int currentAccount, boolean applyCurrent\) \{\n        if \(loadingRemoteLanguages\) \{",
+               "    public void loadRemoteLanguages(final int currentAccount, boolean applyCurrent) {\n"
+               "        if (!UserConfig.getInstance(currentAccount).isClientActivated()) {\n"
+               "            return;\n"
+               "        }\n"
+               "        if (loadingRemoteLanguages) {"),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java", [
+              (r"    private void checkContinueText\(\) \{\n",
+               "    private void checkContinueText() {\n"
+               "        if (!UserConfig.getInstance(currentAccount).isClientActivated()) {\n"
+               "            return;\n"
+               "        }\n"),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/DownloadController.java", [
+              (r"    public void loadAutoDownloadConfig\(boolean force\) \{\n",
+               "    public void loadAutoDownloadConfig(boolean force) {\n"
+               "        if (!getUserConfig().isClientActivated()) {\n"
+               "            return;\n"
+               "        }\n"),
           ])
           # Deep links: SPlus links open inside OctoSplus, Telegram links stay external.
           # Manifest filters: bounded non-greedy match inside one filter,
@@ -468,9 +673,38 @@ jobs:
       - name: Verify patches
         run: |
           grep -m1 "int LAYER" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
-          test "$(grep -c '185.60.137.29", 8443, 0' TMessagesProj/jni/tgnet/ConnectionsManager.cpp)" = "1"
-          test "$(grep -Ec '\{(1|2|4|6|8), "185.60.13[79].28"\}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp)" = "5"
-          grep -q "TcpAddressFlagDownload" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -qx '#define PFS_ENABLED 0' TMessagesProj/jni/tgnet/Defines.h
+          grep -q 'defaultPorts = new int32_t\[4\] {-1, -1, -1, -1}' TMessagesProj/jni/tgnet/Datacenter.h
+          grep -qx 'APP_VERSION_NAME=0.1.1' gradle.properties
+          grep -qx 'APP_VERSION_CODE=2' gradle.properties
+          test "$(grep -c '185.60.137.29", 8443, TcpAddressFlagStatic' TMessagesProj/jni/tgnet/ConnectionsManager.cpp)" = "1"
+          grep -q '{1, "185.60.137.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q '{2, "185.60.137.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q '{4, "185.60.137.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q '{6, "185.60.139.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q '{8, "185.60.137.28"}' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -Eq '\{(3|5), "185\.60\.' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q 'TcpAddressFlagDownload | TcpAddressFlagStatic' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q 'constructor = 0xe8069a50' TMessagesProj/jni/tgnet/ApiScheme.h
+          grep -q 'me_url_prefixes' TMessagesProj/jni/tgnet/ApiScheme.h
+          grep -q 'me_url_prefixes' TMessagesProj/jni/tgnet/ApiScheme.cpp
+          grep -q 'constructor = 0xe8069a50' TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q 'me_url_prefixes' TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          ! grep -q '0xcc1a241e' TMessagesProj/jni/tgnet/ApiScheme.h
+          ! grep -q '0xcc1a241e' TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q 'allowTestBackend = false' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          ! grep -q 'allowTestBackend = true' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          grep -q 'testBackend = false' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -q '10000 + currentDatacenter->datacenterId' TMessagesProj/jni/tgnet/Handshake.cpp
+          grep -q 'request->lang_pack = ""' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -q 'request->lang_pack = "android"' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          ! grep -q 'request->flags |= 2' TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          grep -q 'country = "IR"' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          grep -q 'country.equals(countryWithCode.shortname)' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          ! grep -q 'settings.allow_flashcall = simcardAvailable' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          ! grep -q 'settings.logout_tokens.add' TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+          ! grep -qi '0xb25898df208d2603' TMessagesProj/jni/tgnet/Handshake.cpp
+          ! grep -qi '0xd09d1d85de64fd85' TMessagesProj/jni/tgnet/Handshake.cpp
           test "$(grep -c 'serverPublicKeys.emplace_back.*");' TMessagesProj/jni/tgnet/Handshake.cpp)" = "20"
           test "$(grep -c 'serverPublicKeysFingerprints.push_back' TMessagesProj/jni/tgnet/Handshake.cpp)" = "20"
           grep -m1 "APP_ID" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
@@ -583,6 +817,8 @@ jobs:
           set -o pipefail
           chmod +x gradlew
           ./gradlew :TMessagesProj_App:assembleDebug --no-configuration-cache --stacktrace 2>&1 | tee build.log
+          APK_COUNT="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' | wc -l)"
+          test "$APK_COUNT" = "1"
           APK="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' -print -quit)"
           test -n "$APK"
           ls -lh "$APK"
@@ -601,8 +837,8 @@ jobs:
           info = {
               "apkm_version": 5,
               "apk_title": "OctoSplus",
-              "release_version": props.get("APP_VERSION_NAME", "0.1.0").strip(),
-              "version_code": int(props.get("APP_VERSION_CODE", "1").strip()),
+              "release_version": props.get("APP_VERSION_NAME", "0.1.1").strip(),
+              "version_code": int(props.get("APP_VERSION_CODE", "2").strip()) * 10 + 5,
               "package_name": props.get("APP_PACKAGE", "io.github.yazdaninfo.octosplus").strip(),
               "min_api": sdk_value("minSdk", 21),
               "target_api": sdk_value("targetSdk", 33),
