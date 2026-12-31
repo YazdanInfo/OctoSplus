@@ -1723,7 +1723,7 @@ jobs:
               (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{', 'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity);\n\t\t\treturn;\n\t\t}', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
-              (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.Toast.makeText(fragment.getContext(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
+              (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.Toast.makeText(fragment.getContext(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java", [
               (r'            webView\.addJavascriptInterface\(new WebViewProxy\(\), "TelegramWebviewProxy"\);', '            webView.addJavascriptInterface(new WebViewProxy(), "TelegramWebviewProxy");\n            webView.addJavascriptInterface(new WebViewProxy(), "SoroushWebviewProxy");', 1),
@@ -2169,6 +2169,16 @@ jobs:
               (r"    public void getBoostsStats\(long dialogId, Consumer<TL_stories\.TL_premium_boostsStatus> consumer\) \{\n",
                "    public void getBoostsStats(long dialogId, Consumer<TL_stories.TL_premium_boostsStatus> consumer) {\n        consumer.accept(null);\n        if (true) {\n            return;\n        }\n"),
           ])
+          # Channel and group appearance: channels.updateColor,
+          # channels.updateEmojiStatus and messages.setChatWallPaper
+          # are not in SPlusthon and SPlus returns NOT_SUPPORTED.
+          # Hide the appearance rows, central gate blocks the pages.
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java", [
+              (r"if \(ChatObject\.isChannelAndNotMegaGroup\(currentChat\) && ChatObject\.canChangeChatInfo\(currentChat\)\) \{",
+               "if (false && ChatObject.isChannelAndNotMegaGroup(currentChat) && ChatObject.canChangeChatInfo(currentChat)) {", 1),
+              (r"if \(ChatObject\.isMegagroup\(currentChat\) && ChatObject\.hasAdminRights\(currentChat\)\) \{",
+               "if (false && ChatObject.isMegagroup(currentChat) && ChatObject.hasAdminRights(currentChat)) {", 1),
+          ])
           # Forward: remove remaining direct noforwards reads in
           # ChatActivity so the attempt goes out. Assignments stay.
           # No copy fallback. Server may still reject, that is honest.
@@ -2437,6 +2447,10 @@ jobs:
           grep -q "QuickRepliesSettingsActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
           grep -q "Not available on Soroush Plus" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
           grep -q "consumer.accept(null)" TMessagesProj/src/main/java/org/telegram/messenger/ChannelBoostsController.java
+          grep -q "ChannelColorActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+          grep -q "GroupColorActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+          grep -q "false && ChatObject.isChannelAndNotMegaGroup" TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java
+          grep -q "false && ChatObject.isMegagroup" TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java
           grep -q "octoRollback" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           grep -q "PREMIUM_ACCOUNT_REQUIRED" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           ! grep -q "button.setText(buttonUnlocked" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
