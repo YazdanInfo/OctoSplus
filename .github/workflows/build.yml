@@ -79,8 +79,11 @@ jobs:
               (r'<string name="AppName">OctoGram</string>', '<string name="AppName">OctoSplus</string>', 1),
               (r'<string name="AppNameBeta">OctoGram Beta</string>', '<string name="AppNameBeta">OctoSplus</string>', 1),
           ])
-          # DC table from live help.getConfig: tgnet needs IP literals, not a hostname.
-          # Normal requests go to .29, media-only traffic goes to .28.
+          # DC table from live SPlus help.getConfig probe, 2026-12-30.
+          # tgnet needs IP literals, not a hostname. Normal requests go
+          # to .29, media-only traffic goes to .28. These are not Telegram
+          # IPs: 185.60.136.0/22 is Soroush Rasanheh AS21341, RIPE remarks
+          # Soroush Plus. Telegram production is 149.154.x and 91.108.x.
           cm = root / "TMessagesProj/jni/tgnet/ConnectionsManager.cpp"
           cmt = cm.read_text(encoding="utf-8", errors="ignore")
           dc_table = '''void ConnectionsManager::initDatacenters() {
@@ -151,15 +154,21 @@ jobs:
               if "apv3.stel.com" in t or "tapv3.stel.com" in t:
                   jf.write_text(t.replace("tapv3.stel.com", "octosplus.invalid").replace("apv3.stel.com", "octosplus.invalid"), encoding="utf-8")
                   print("DNS fallback disabled in", jf)
-          # FCM off: never register a Firebase token with SPlus
+          # FCM off: never register a Firebase token with SPlus. The guard
+          # is deliberately always true and non-constant: a plain return
+          # or constant condition makes the rest of the method unreachable
+          # and javac rejects it. It is not a null check typo.
           edit("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
-              (r"(public void registerForPush\(@PushListenerController\.PushType int pushType, String regid\) \{)", r"\1\n        if (regid == null || regid != null) return;", 1),
+              (r"(public void registerForPush\(@PushListenerController\.PushType int pushType, String regid\) \{)", r"\1\n        // OctoSplus: always skip FCM registration, see Compat.FCM_PUSH.\n        if (regid == null || regid != null) return;", 1),
           ])
           # Deep links: SPlus links open inside OctoSplus, Telegram links stay external.
+          # Manifest filters: bounded non-greedy match inside one filter,
+          # so added or reordered data lines do not break the patch. The
+          # verify step still checks the result host by host.
           edit("TMessagesProj/src/main/AndroidManifest.xml", [
-              (r'<intent-filter android:autoVerify="true">\s*<action android:name="android\.intent\.action\.VIEW"/>\s*<category android:name="android\.intent\.category\.DEFAULT" />\s*<category android:name="android\.intent\.category\.BROWSABLE" />\s*(?:<data android:host="(?:telegram\.me|telegram\.dog|t\.me)" android:scheme="(?:http|https)" />\s*){6}</intent-filter>', '<intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data android:host="splus.ir" android:scheme="http" />\n                <data android:host="splus.ir" android:scheme="https" />\n            </intent-filter>', 1),
-              (r'\s*<intent-filter android:priority="1">\s*<action android:name="android\.intent\.action\.VIEW" />\s*<category android:name="android\.intent\.category\.BROWSABLE" />\s*<category android:name="android\.intent\.category\.DEFAULT" />\s*<data android:scheme="tg" />\s*</intent-filter>', '', 1),
-              (r'\s*<intent-filter android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:priority="1">\s*<action android:name="android\.intent\.action\.VIEW" />\s*<category android:name="android\.intent\.category\.BROWSABLE" />\s*<category android:name="android\.intent\.category\.DEFAULT" />\s*<data android:scheme="tgb" />\s*</intent-filter>', '', 1),
+              (r'(?s)<intent-filter android:autoVerify="true">.*?</intent-filter>', '<intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data android:host="splus.ir" android:scheme="http" />\n                <data android:host="splus.ir" android:scheme="https" />\n            </intent-filter>', 1),
+              (r'(?s)\s*<intent-filter[^>]*>(?:(?!</intent-filter>).)*?<data android:scheme="tg" />.*?</intent-filter>', '', 1),
+              (r'(?s)\s*<intent-filter[^>]*>(?:(?!</intent-filter>).)*?<data android:scheme="tgb" />.*?</intent-filter>', '', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
               (r'                                    Matcher prefixMatcher = PREFIX_T_ME_PATTERN\.matcher\(host\);\n                                    boolean isPrefix = prefixMatcher\.find\(\);\n                                    if \(host\.equals\("telegram\.me"\) \|\| host\.equals\("t\.me"\) \|\| host\.equals\("telegram\.dog"\) \|\| isPrefix\) \{\n                                        if \(isPrefix\) \{\n                                            data = Uri\.parse\("https://t\.me/" \+ prefixMatcher\.group\(1\) \+ \(TextUtils\.isEmpty\(data\.getPath\(\)\) \? "" : data\.getPath\(\)\) \+ \(TextUtils\.isEmpty\(data\.getQuery\(\)\) \? "" : "\?" \+ data\.getQuery\(\)\)\);\n                                        \}\n', '                                    if (host.equals("splus.ir")) {\n', 1),
@@ -224,6 +233,15 @@ jobs:
                   if t != old:
                       jf.write_text(t, encoding="utf-8")
                       print("SPlus link/branding sweep in", jf)
+          # Surface anything the sweep left behind for manual review.
+          # Comments and help text get rewritten too, that is deliberate:
+          # a leftover Telegram link in the UI is worse than a comment.
+          leftover = []
+          for pattern in ["TMessagesProj/src/main/java/**/*.java", "TMessagesProj/src/main/java/**/*.kt"]:
+              for jf in root.glob(pattern):
+                  if "telegram.org" in jf.read_text(encoding="utf-8", errors="ignore"):
+                      leftover.append(str(jf))
+          print("files still mentioning telegram.org after sweep", len(leftover), leftover[:20])
           # AAPT rejects a string with several non-positional substitutions.
           # Number them in order, which keeps the same argument order.
           fmt_re = re.compile(r'%(?:(\d+)\$)?[-#+0]*\d*(?:\.\d+)?(?:[tT][a-zA-Z]|[sSdDfFeEgGxXoOcCbBaA%])')
@@ -352,6 +370,7 @@ jobs:
               created += 1
               print("placeholder drawable created for missing reference", name)
           print("placeholder drawables created total", created)
+          pathlib.Path("/tmp/octosplus-placeholder-count.txt").write_text(str(created))
           # Feature parity: supported SPlus features stay on, Telegram-only
           # services stay off, notifications use the persistent connection.
           edit("TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java", [
@@ -473,6 +492,40 @@ jobs:
           grep -q "window.Soroush.WebView.receiveEvent" TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java
           test -f TMessagesProj/src/main/res/drawable/baseline_device_android_x_24.xml
           test -f TMessagesProj/src/main/res/drawable/baseline_octo_24.xml
+          test "$(cat /tmp/octosplus-placeholder-count.txt)" -le 20
+          for cls in PremiumPreviewFragment StarsIntroActivity PeopleNearbyActivity PaymentFormActivity PassportActivity BoostsActivity CallLogActivity ContactsActivity; do
+            grep -R -q "class $cls" TMessagesProj/src/main/java || { echo "blocked fragment class missing, renamed upstream: $cls"; exit 1; }
+          done
+          grep -R -n "telegram\.org" TMessagesProj/src/main/java | head -20 || true
+          python3 - <<'PYEOF'
+          import base64, hashlib, pathlib, re, sys
+          pem = pathlib.Path("/tmp/octosplus-files/patches/splus-rsa-keys.pem").read_text()
+          keys = re.findall(r"-----BEGIN RSA PUBLIC KEY-----.*?-----END RSA PUBLIC KEY-----", pem, re.S)
+          def parse_der(der):
+              i = 1; l = der[i]; i += 1
+              if l & 0x80: i += l & 0x7f
+              vals = []
+              for _ in range(2):
+                  assert der[i] == 0x02; i += 1
+                  l = der[i]; i += 1
+                  if l & 0x80:
+                      n = l & 0x7f; l = int.from_bytes(der[i:i+n], "big"); i += n
+                  vals.append(der[i:i+l]); i += l
+              return vals
+          def tl_bytes(b):
+              if b and b[0] == 0: b = b[1:]
+              out = (bytes([len(b)]) + b) if len(b) < 254 else (b"\xfe" + len(b).to_bytes(3, "little") + b)
+              while len(out) % 4: out += b"\x00"
+              return out
+          want = []
+          for k in keys:
+              n, e = parse_der(base64.b64decode("".join(k.splitlines()[1:-1])))
+              want.append(int.from_bytes(hashlib.sha1(tl_bytes(n) + tl_bytes(e)).digest()[-8:], "little"))
+          cpp = pathlib.Path("TMessagesProj/jni/tgnet/Handshake.cpp").read_text(encoding="utf-8", errors="ignore")
+          got = [int(x, 16) for x in re.findall(r"serverPublicKeysFingerprints\.push_back\(0x([0-9a-f]+)\)", cpp)]
+          print("RSA fingerprints pem", len(want), "cpp", len(got), "match", want == got)
+          sys.exit(0 if want == got and len(want) == 20 else 1)
+          PYEOF
 
       - name: Stop after inspect
         if: inputs.mode == 'inspect'
@@ -485,10 +538,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install SDK, NDK, cmake, ccache
+      - name: Install SDK, NDK, cmake
         if: inputs.mode == 'build'
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ccache
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$SDK_ROOT/tools/bin/sdkmanager"; fi
@@ -496,7 +548,6 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
           printf 'sdk.dir=%s\nMAPS_API_KEY=dummy\n' "$SDK_ROOT" > local.properties
-          ccache --version | head -1
 
       - name: Cache Gradle
         if: inputs.mode == 'build'
@@ -518,18 +569,28 @@ jobs:
           test -n "$APK"
           ls -lh "$APK"
           python3 - "$APK" <<'PY'
-          import json, pathlib, sys, zipfile
+          import json, pathlib, re, sys, zipfile
           apk = pathlib.Path(sys.argv[1])
+          props = dict(line.split("=", 1) for line in pathlib.Path("gradle.properties").read_text().splitlines() if "=" in line)
+          def sdk_value(name, fallback):
+              for gradle in ["TMessagesProj_App/build.gradle", "TMessagesProj/build.gradle"]:
+                  m = re.search(name + r"(?:Version)?\s*=?\s*(\d+)", pathlib.Path(gradle).read_text(encoding="utf-8", errors="ignore"))
+                  if m:
+                      return int(m.group(1))
+              return fallback
+          # compileSdk is 34, targetSdk at the pinned base is 33.
+          # info.json carries target and min, derived, not compile.
           info = {
               "apkm_version": 5,
               "apk_title": "OctoSplus",
-              "release_version": "0.1.0",
-              "version_code": 1,
-              "package_name": "io.github.yazdaninfo.octosplus",
-              "min_api": 21,
-              "target_api": 33,
+              "release_version": props.get("APP_VERSION_NAME", "0.1.0").strip(),
+              "version_code": int(props.get("APP_VERSION_CODE", "1").strip()),
+              "package_name": props.get("APP_PACKAGE", "io.github.yazdaninfo.octosplus").strip(),
+              "min_api": sdk_value("minSdk", 21),
+              "target_api": sdk_value("targetSdk", 33),
               "arches": ["arm64-v8a"],
           }
+          print("APKM info", info)
           apkm = pathlib.Path("OctoSplus.apkm")
           with zipfile.ZipFile(apkm, "w", zipfile.ZIP_DEFLATED) as z:
               z.write(apk, "base.apk")
