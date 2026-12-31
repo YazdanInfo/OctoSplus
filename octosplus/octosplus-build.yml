@@ -1952,7 +1952,34 @@ jobs:
           # server gave, no network round trip, callbacks still run.
           edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java", [
               (r"    private void sendRequestInternal\(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken\) \{\n",
-               "    private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {\n        if (object instanceof TLRPC.TL_messages_getEmojiGroups || object instanceof TLRPC.TL_messages_getEmojiStickerGroups || object instanceof TLRPC.TL_channels_getSendAs || object instanceof TLRPC.TL_account_getReactionsNotifySettings || object instanceof TLRPC.TL_account_installTheme) {\n            TLRPC.TL_error octoError = new TLRPC.TL_error();\n            octoError.code = 422;\n            octoError.text = \"NOT_SUPPORTED\";\n            Utilities.stageQueue.postRunnable(() -> {\n                if (onComplete != null) {\n                    onComplete.run(null, octoError);\n                } else if (onCompleteTimestamp != null) {\n                    onCompleteTimestamp.run(null, octoError, 0);\n                }\n            });\n            return;\n        }\n"),
+               "    private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {\n        if (object instanceof TLRPC.TL_messages_getEmojiGroups || object instanceof TLRPC.TL_messages_getEmojiStickerGroups || object instanceof TLRPC.TL_channels_getSendAs || object instanceof TLRPC.TL_account_getReactionsNotifySettings || object instanceof TLRPC.TL_account_installTheme || object.getClass().getSimpleName().equals(\"TL_account_getChannelRestrictedStatusEmojis\")) {\n            TLRPC.TL_error octoError = new TLRPC.TL_error();\n            octoError.code = 422;\n            octoError.text = \"NOT_SUPPORTED\";\n            Utilities.stageQueue.postRunnable(() -> {\n                if (onComplete != null) {\n                    onComplete.run(null, octoError);\n                } else if (onCompleteTimestamp != null) {\n                    onCompleteTimestamp.run(null, octoError, 0);\n                }\n            });\n            return;\n        }\n"),
+          ])
+          # Log pass 21:52: three more NOT_SUPPORTED fetches and a
+          # missing emoji pack retry loop. Default history TTL and
+          # chat themes gated at callers, channel restricted status
+          # emojis answered locally in the central gate above.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java", [
+              (r"    public void loadGlobalTTl\(\) \{\n",
+               "    public void loadGlobalTTl() {\n        if (true) {\n            return;\n        }\n"),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/ChatThemeController.java", [
+              (r"        boolean needReload = System\.currentTimeMillis\(\) - lastReloadTimeMs > reloadTimeoutMs;\n",
+               "        if (true) {\n            java.util.List<EmojiThemes> octoThemes = allChatThemes != null ? new java.util.ArrayList<>(allChatThemes) : new java.util.ArrayList<>();\n            if (withDefault && (octoThemes.isEmpty() || !octoThemes.get(0).showAsDefaultStub)) {\n                octoThemes.add(0, EmojiThemes.createChatThemesDefault(currentAccount));\n            }\n            for (EmojiThemes theme : octoThemes) {\n                theme.initColors();\n            }\n            callback.onComplete(octoThemes);\n            return;\n        }\n        boolean needReload = System.currentTimeMillis() - lastReloadTimeMs > reloadTimeoutMs;\n", 1),
+          ])
+          # Emoji pack dir can exist empty after a failed download.
+          # Selected pack then fails every emoji load, bitmap stays
+          # null and redraw retries forever. Require a real first
+          # image to select the pack, fall back to bundled emoji
+          # for any missing pack file.
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java", [
+              (r'isSelectedEmojiPack = !OctoConfig\.INSTANCE\.selectedEmojiPack\.getValue\(\)\.equals\("default"\) && emojiFile != null && emojiFile\.exists\(\);',
+               'isSelectedEmojiPack = !OctoConfig.INSTANCE.selectedEmojiPack.getValue().equals("default") && emojiFile != null && emojiFile.exists() && new File(emojiFile, "0_0.png").exists();', 1),
+              (r'                    InputStream is;\n                    if \(isSelectedEmojiPack\) \{\n                        is = new FileInputStream\(new File\(emojiFile, String\.format\(Locale\.US, "%d_%d\.png", page, page2\)\)\);\n                    \} else \{',
+               '                    InputStream is;\n                    File octoEmojiFile = isSelectedEmojiPack ? new File(emojiFile, String.format(Locale.US, "%d_%d.png", page, page2)) : null;\n                    if (octoEmojiFile != null && octoEmojiFile.exists()) {\n                        is = new FileInputStream(octoEmojiFile);\n                    } else {', 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java", [
+              (r"    private static void reloadCache\(\) \{\n        isSelectedCustomEmojiPack = CustomEmojiController\.isSelectedCustomEmojiPack\(\);\n        emojiFile = CustomEmojiController\.getCurrentEmojiPackOffline\(\);\n",
+               "    private static void reloadCache() {\n        isSelectedCustomEmojiPack = CustomEmojiController.isSelectedCustomEmojiPack();\n        emojiFile = CustomEmojiController.getCurrentEmojiPackOffline();\n        if (!isSelectedCustomEmojiPack && !OctoConfig.INSTANCE.selectedEmojiPack.getValue().equals(\"default\") && (emojiFile == null || !new File(emojiFile, \"0_0.png\").exists())) {\n            OctoConfig.INSTANCE.selectedEmojiPack.updateValue(\"default\");\n        }\n"),
           ])
           # Forward: empty from_peer is rejected by SPlus for user and
           # group sources. Send the real source peer both places.
@@ -2458,6 +2485,11 @@ jobs:
           grep -q "asptheme" TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
           grep -q "asptheme" TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
           grep -q "asptheme.org" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+          grep -q "TL_account_getChannelRestrictedStatusEmojis" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
+          grep -q "octoThemes" TMessagesProj/src/main/java/org/telegram/messenger/ChatThemeController.java
+          grep -q "octoEmojiFile" TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java
+          grep -q "selectedEmojiPack.updateValue" TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java
+          grep -q 'new File(emojiFile, "0_0.png")' TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java
           ! grep -q "attheme.org" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
           python3 - <<'PYNOFWD'
           import pathlib, re, sys
