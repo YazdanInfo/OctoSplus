@@ -3007,6 +3007,17 @@ jobs:
               (r'public static void startCall\(TLRPC\.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC\.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed\) \{', 'public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity, accountInstance, user != null ? user.id : 0, user != null ? user.first_name : null);\n\t\t\treturn;\n\t\t}', 1),
               (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{', 'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity, accountInstance, chat != null ? -chat.id : 0, chat != null ? chat.title : null);\n\t\t\treturn;\n\t\t}', 1),
           ])
+          # Native calls: LiveKit 2.10.0 is the newest SDK that fits
+          # compileSdk 34 (2.11.0+ needs 35, AAR metadata). Protocol
+          # v13 matches the official app client. Coroutines explicit
+          # because LiveKit exposes it runtime-only and the call
+          # Activity uses launch/Dispatchers. See octosplus/CALLS.md.
+          edit_exact("TMessagesProj/build.gradle", [
+              (r"    implementation 'com\.google\.android\.play:integrity:1\.3\.0'",
+               "    implementation 'com.google.android.play:integrity:1.3.0'\n"
+               "    implementation 'io.livekit:livekit-android:2.10.0'\n"
+               "    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.0'"),
+          ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
               (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity") || octoName.equals("TwoStepVerificationActivity") || octoName.equals("TwoStepVerificationSetupActivity") || octoName.equals("AutoDeleteMessagesActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.Toast.makeText(fragment.getContext(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
           ])
@@ -3709,6 +3720,8 @@ jobs:
           grep -q "showSplusCallDialog" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
           grep -q "startSplusConferenceCall" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
           grep -q "splus.ir/meet/" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          grep -q "io.livekit:livekit-android:2.10.0" TMessagesProj/build.gradle
+          grep -q "kotlinx-coroutines-android:1.6.0" TMessagesProj/build.gradle
           for ctor in 0x350ba3bd 0x3af930b4 0x2b04c211 0xe5f83a5e 0x51620842 0x4c403063 0xf36441d5 0x278e3ae9 0xb2264016 0x814ba431 0xa7ff4ab2 0x9addabd6 0x925fec07; do
             grep -q "$ctor" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing conference constructor $ctor"; exit 1; }
           done
