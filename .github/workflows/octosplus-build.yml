@@ -2693,7 +2693,7 @@ jobs:
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
               (r'                                    Matcher prefixMatcher = PREFIX_T_ME_PATTERN\.matcher\(host\);\n                                    boolean isPrefix = prefixMatcher\.find\(\);\n                                    if \(host\.equals\("telegram\.me"\) \|\| host\.equals\("t\.me"\) \|\| host\.equals\("telegram\.dog"\) \|\| isPrefix\) \{\n                                        if \(isPrefix\) \{\n                                            data = Uri\.parse\("https://t\.me/" \+ prefixMatcher\.group\(1\) \+ \(TextUtils\.isEmpty\(data\.getPath\(\)\) \? "" : data\.getPath\(\)\) \+ \(TextUtils\.isEmpty\(data\.getQuery\(\)\) \? "" : "\?" \+ data\.getQuery\(\)\)\);\n                                        \}\n', '                                    if (host.equals("splus.ir")) {\n', 1),
-              (r'                                            \} else if \(path\.startsWith\("joinchat/"\)\) \{\n                                                group = path\.replace\("joinchat/", ""\);', '                                            } else if (path.startsWith("joingroup/")) {\n                                                group = path.replace("joingroup/", "");\n                                            } else if (path.startsWith("meet/")) {\n                                                unsupportedUrl = path;\n                                            } else if (path.startsWith("joinchat/")) {\n                                                group = path.replace("joinchat/", "");', 1),
+              (r'                                            \} else if \(path\.startsWith\("joinchat/"\)\) \{\n                                                group = path\.replace\("joinchat/", ""\);', '                                            } else if (path.startsWith("joingroup/")) {\n                                                group = path.replace("joingroup/", "");\n                                            } else if (path.startsWith("meet/")) {\n                                                VoIPHelper.joinSplusMeetLink(this, AccountInstance.getInstance(intentAccount[0]), path.substring("meet/".length()));\n                                            } else if (path.startsWith("joinchat/")) {\n                                                group = path.replace("joinchat/", "");', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java", [
               (r'link\.startsWith\("t\.me/"\)\) \{\n            return link\.substring\(5\);', 'link.startsWith("splus.ir/")) {\n            return link.substring(9);', 1),
@@ -3002,10 +3002,162 @@ jobs:
               (r'if \(premiumRow >= -1 \|\| starsRow >= 0 \|\| businessRow >= 0\) \{\n                    premiumGiftingRow = rowCount\+\+;', 'if (false) {\n                    premiumGiftingRow = rowCount++;', 1),
               (r'otherItem\.setSubItemShown\(start_secret_chat, !getMessagesController\(\)\.isUserPremiumBlocked\(userId\)\);', 'otherItem.setSubItemShown(start_secret_chat, false);', 3),
           ])
-          edit("TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java", [
-              (r'\tpublic static long lastCallTime = 0;', '\tpublic static long lastCallTime = 0;\n\n\tprivate static void showSplusCallDialog(Activity activity, AccountInstance accountInstance, long dialogId, String title) {\n\t\tif (activity == null || accountInstance == null) {\n\t\t\treturn;\n\t\t}\n\t\tnew AlertDialog.Builder(activity)\n\t\t\t\t.setTitle("Soroush Plus call")\n\t\t\t\t.setMessage("Native OctoSplus calls are not in this build yet. Start a Soroush Plus conference instead: a meet link is created, sent to this chat, and opened so you can join. The other side taps the link to join.")\n\t\t\t\t.setPositiveButton("Start call", (dialog, which) -> startSplusConferenceCall(activity, accountInstance, dialogId, title))\n\t\t\t\t.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)\n\t\t\t\t.show();\n\t}\n\n\tprivate static void startSplusConferenceCall(Activity activity, AccountInstance accountInstance, long dialogId, String title) {\n\t\tTLRPC.TL_conference_createConferenceCall req = new TLRPC.TL_conference_createConferenceCall();\n\t\treq.version = "1.0.0";\n\t\treq.random_id = new java.util.Random().nextLong();\n\t\treq.name = title;\n\t\tConnectionsManager.getInstance(accountInstance.getCurrentAccount()).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {\n\t\t\tif (error != null || !(response instanceof TLRPC.TL_conferenceCreated)) {\n\t\t\t\tToast.makeText(activity, error != null ? error.text : "Could not create Soroush Plus call", Toast.LENGTH_LONG).show();\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tString meetLink = "https://splus.ir/meet/" + ((TLRPC.TL_conferenceCreated) response).slug;\n\t\t\tif (dialogId != 0) {\n\t\t\t\tSendMessagesHelper.getInstance(accountInstance.getCurrentAccount()).sendMessage(SendMessagesHelper.SendMessageParams.of("Soroush Plus call: " + meetLink, dialogId));\n\t\t\t}\n\t\t\tIntent view = new Intent(Intent.ACTION_VIEW, Uri.parse(meetLink));\n\t\t\tactivity.startActivity(Intent.createChooser(view, "Join Soroush Plus call"));\n\t\t}));\n\t}', 1),
-              (r'public static void startCall\(TLRPC\.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC\.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed\) \{', 'public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity, accountInstance, user != null ? user.id : 0, user != null ? user.first_name : null);\n\t\t\treturn;\n\t\t}', 1),
-              (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{', 'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity, accountInstance, chat != null ? -chat.id : 0, chat != null ? chat.title : null);\n\t\t\treturn;\n\t\t}', 1),
+          # Call buttons and meet links join natively: create, send
+          # the meet link, resolve, join, scan Updates for the
+          # LiveKit url/token, open SplusCallActivity. The meet
+          # link chooser stays only as fallback when native join
+          # fails. No fake ringing: no incoming update is mapped.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java", [
+              (r'\tpublic static long lastCallTime = 0;',
+               '''\tpublic static long lastCallTime = 0;
+
+              private static void showSplusCallDialog(Activity activity, AccountInstance accountInstance, long dialogId, String title, boolean video) {
+                  if (activity == null || accountInstance == null) {
+                      return;
+                  }
+                  new AlertDialog.Builder(activity)
+                          .setTitle("Soroush Plus call")
+                          .setMessage("Start a native Soroush Plus call? A meet link is sent to this chat so the other side can join.")
+                          .setPositiveButton("Start call", (dialog, which) -> startSplusConferenceCall(activity, accountInstance, dialogId, title, video))
+                          .setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)
+                          .show();
+              }
+
+              private static void startSplusConferenceCall(Activity activity, AccountInstance accountInstance, long dialogId, String title, boolean video) {
+                  TLRPC.TL_conference_createConferenceCall req = new TLRPC.TL_conference_createConferenceCall();
+                  req.version = "1.0.0";
+                  req.random_id = new java.util.Random().nextLong();
+                  req.name = title;
+                  ConnectionsManager.getInstance(accountInstance.getCurrentAccount()).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                      if (error != null || !(response instanceof TLRPC.TL_conferenceCreated)) {
+                          Toast.makeText(activity, error != null ? error.text : "Could not create Soroush Plus call", Toast.LENGTH_LONG).show();
+                          return;
+                      }
+                      String slug = ((TLRPC.TL_conferenceCreated) response).slug;
+                      if (slug == null || slug.isEmpty()) {
+                          Toast.makeText(activity, "Could not create Soroush Plus call", Toast.LENGTH_LONG).show();
+                          return;
+                      }
+                      String meetLink = "https://splus.ir/meet/" + slug;
+                      if (dialogId != 0) {
+                          SendMessagesHelper.getInstance(accountInstance.getCurrentAccount()).sendMessage(SendMessagesHelper.SendMessageParams.of("Soroush Plus call: " + meetLink, dialogId));
+                      }
+                      joinSplusConference(activity, accountInstance, slug, title, video);
+                  }));
+              }
+
+              public static void joinSplusMeetLink(Activity activity, AccountInstance accountInstance, String slug) {
+                  if (activity == null || accountInstance == null || slug == null) {
+                      return;
+                  }
+                  String cleanSlug = slug.trim();
+                  int cut = cleanSlug.length();
+                  int slash = cleanSlug.indexOf('/');
+                  if (slash >= 0 && slash < cut) {
+                      cut = slash;
+                  }
+                  int query = cleanSlug.indexOf('?');
+                  if (query >= 0 && query < cut) {
+                      cut = query;
+                  }
+                  int fragment = cleanSlug.indexOf('#');
+                  if (fragment >= 0 && fragment < cut) {
+                      cut = fragment;
+                  }
+                  cleanSlug = cleanSlug.substring(0, cut);
+                  if (cleanSlug.isEmpty()) {
+                      return;
+                  }
+                  if (!UserConfig.getInstance(accountInstance.getCurrentAccount()).isClientActivated()) {
+                      Toast.makeText(activity, "Log in first to join this call", Toast.LENGTH_LONG).show();
+                      return;
+                  }
+                  joinSplusConference(activity, accountInstance, cleanSlug, "Soroush Plus call", true);
+              }
+
+              private static void showSplusMeetFallback(Activity activity, String slug, String message) {
+                  if (activity == null || slug == null || slug.isEmpty()) {
+                      if (activity != null) {
+                          Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                      }
+                      return;
+                  }
+                  String meetLink = "https://splus.ir/meet/" + slug;
+                  new AlertDialog.Builder(activity)
+                          .setTitle("Soroush Plus call")
+                          .setMessage(message + "\\n\\nOpen the meet link instead?")
+                          .setPositiveButton("Open link", (dialog, which) -> {
+                              Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(meetLink));
+                              activity.startActivity(Intent.createChooser(view, "Join Soroush Plus call"));
+                          })
+                          .setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)
+                          .show();
+              }
+
+              private static void joinSplusConference(Activity activity, AccountInstance accountInstance, String slug, String title, boolean video) {
+                  int account = accountInstance.getCurrentAccount();
+                  TLRPC.TL_conference_resolveConferenceCall resolve = new TLRPC.TL_conference_resolveConferenceCall();
+                  resolve.slug = slug;
+                  ConnectionsManager.getInstance(account).sendRequest(resolve, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                      if (error != null || !(response instanceof TLRPC.TL_conference_ConferenceCall)) {
+                          showSplusMeetFallback(activity, slug, error != null ? error.text : "Could not find this call");
+                          return;
+                      }
+                      TLRPC.TL_conferenceCall conference = ((TLRPC.TL_conference_ConferenceCall) response).conference;
+                      if (conference == null) {
+                          showSplusMeetFallback(activity, slug, "Could not find this call");
+                          return;
+                      }
+                      TLRPC.TL_conference_joinConferenceCall join = new TLRPC.TL_conference_joinConferenceCall();
+                      join.version = "1.0.0";
+                      join.conference = new TLRPC.TL_inputConferenceCall();
+                      join.conference.id = conference.id;
+                      join.conference.access_hash = conference.access_hash;
+                      ConnectionsManager.getInstance(account).sendRequest(join, (joinResponse, joinError) -> AndroidUtilities.runOnUIThread(() -> {
+                          if (joinError != null) {
+                              showSplusMeetFallback(activity, slug, joinError.text);
+                              return;
+                          }
+                          String url = null;
+                          String token = null;
+                          if (joinResponse instanceof TLRPC.Updates) {
+                              for (TLRPC.Update update : ((TLRPC.Updates) joinResponse).updates) {
+                                  if (update instanceof TLRPC.TL_updateConferenceCallConnection) {
+                                      url = ((TLRPC.TL_updateConferenceCallConnection) update).url;
+                                      token = ((TLRPC.TL_updateConferenceCallConnection) update).token;
+                                  }
+                              }
+                          }
+                          if (url == null || url.isEmpty() || token == null || token.isEmpty()) {
+                              showSplusMeetFallback(activity, slug, "Call server did not return a connection");
+                              return;
+                          }
+                          Intent intent = new Intent(activity, org.telegram.ui.SplusCallActivity.class);
+                          intent.putExtra("url", url);
+                          intent.putExtra("token", token);
+                          intent.putExtra("slug", slug);
+                          intent.putExtra("conference_id", conference.id);
+                          intent.putExtra("access_hash", conference.access_hash);
+                          intent.putExtra("account", account);
+                          intent.putExtra("title", title != null ? title : "Soroush Plus call");
+                          intent.putExtra("video", video);
+                          activity.startActivity(intent);
+                      }));
+                  }));
+              }
+              '''),
+              (r'public static void startCall\(TLRPC\.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC\.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed\) \{',
+               'public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed) {\n'
+               '\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n'
+               '\t\t\tshowSplusCallDialog(activity, accountInstance, user != null ? user.id : 0, user != null ? user.first_name : null, videoCall);\n'
+               '\t\t\treturn;\n'
+               '\t\t}'),
+              (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{',
+               'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n'
+               '\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n'
+               '\t\t\tshowSplusCallDialog(activity, accountInstance, chat != null ? -chat.id : 0, chat != null ? chat.title : null, true);\n'
+               '\t\t\treturn;\n'
+               '\t\t}'),
           ])
           # Native calls: LiveKit 2.10.0 is the newest SDK that fits
           # compileSdk 34 (2.11.0+ needs 35, AAR metadata). Protocol
@@ -4179,6 +4331,11 @@ jobs:
           grep -q "FOREGROUND_SERVICE_MICROPHONE" TMessagesProj/src/main/AndroidManifest.xml
           grep -q "FOREGROUND_SERVICE_CAMERA" TMessagesProj/src/main/AndroidManifest.xml
           grep -q "FOREGROUND_SERVICE_PHONE_CALL" TMessagesProj/src/main/AndroidManifest.xml
+          grep -q "joinSplusMeetLink" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          grep -q "joinSplusConference" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          grep -q "joinSplusMeetLink" TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q "public ArrayList<Update> updates" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          ! grep -q "unsupportedUrl = path" TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
           for ctor in 0x350ba3bd 0x3af930b4 0x2b04c211 0xe5f83a5e 0x51620842 0x4c403063 0xf36441d5 0x278e3ae9 0xb2264016 0x814ba431 0xa7ff4ab2 0x9addabd6 0x925fec07; do
             grep -q "$ctor" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing conference constructor $ctor"; exit 1; }
           done
@@ -4479,6 +4636,8 @@ jobs:
           ls -lh OctoSplus.apkm
           cp "$APK" OctoSplus.apk
           ls -lh OctoSplus.apk OctoSplus.apkm
+          unzip -l OctoSplus.apk | grep liblkjingle || echo "WARNING no liblkjingle in APK"
+          unzip -l OctoSplus.apk | grep -E 'lib/(x86|armeabi)' || echo "no non-arm64 native libs"
 
       - name: Upload APK and APKM
         if: always()
