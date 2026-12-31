@@ -2091,7 +2091,7 @@ jobs:
               (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{', 'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n\t\t\tshowSplusCallDialog(activity, accountInstance, chat != null ? -chat.id : 0, chat != null ? chat.title : null);\n\t\t\treturn;\n\t\t}', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
-              (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.Toast.makeText(fragment.getContext(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
+              (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity") || octoName.equals("TwoStepVerificationActivity") || octoName.equals("TwoStepVerificationSetupActivity") || octoName.equals("AutoDeleteMessagesActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.Toast.makeText(fragment.getContext(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java", [
               (r'            webView\.addJavascriptInterface\(new WebViewProxy\(\), "TelegramWebviewProxy"\);', '            webView.addJavascriptInterface(new WebViewProxy(), "TelegramWebviewProxy");\n            webView.addJavascriptInterface(new WebViewProxy(), "SoroushWebviewProxy");', 1),
@@ -2488,6 +2488,28 @@ jobs:
               (r"        secretSectionRow = rowCount\+\+;\n        secretMapRow = rowCount\+\+;\n        secretWebpageRow = rowCount\+\+;\n        secretDetailRow = rowCount\+\+;",
                "        secretSectionRow = -1;\n        secretMapRow = -1;\n        secretWebpageRow = -1;\n        secretDetailRow = -1;", 1),
           ])
+          # 2FA and auto-delete deleted by Yazdan order: not
+          # supported on Soroush Plus. Rows, menu item and settings
+          # search entries gone, password fetch gated, central gate
+          # backs up. Login password prompt path untouched.
+          edit("TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java", [
+              (r"        passwordRow = rowCount\+\+;\n        autoDeleteMesages = rowCount\+\+;",
+               "        passwordRow = -1;\n        autoDeleteMesages = -1;", 1),
+              (r"        if \(currentPassword != null \? currentPassword\.login_email_pattern != null : SharedConfig\.hasEmailLogin\) \{",
+               "        if (false) {", 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java", [
+              (r"    private void loadPasswordSettings\(\) \{\n",
+               "    private void loadPasswordSettings() {\n        if (true) {\n            return;\n        }\n"),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java", [
+              (r"    private void createAutoDeleteItem\(Context context\) \{\n",
+               "    private void createAutoDeleteItem(Context context) {\n        if (true) {\n            return;\n        }\n"),
+              (r'                new SearchResult\(109, LocaleController\.getString\("TwoStepVerification", R\.string\.TwoStepVerification\), LocaleController\.getString\("PrivacySettings", R\.string\.PrivacySettings\), R\.drawable\.msg2_secret, \(\) -> presentFragment\(new TwoStepVerificationActivity\(\)\)\),\n',
+               ""),
+              (r"                new SearchResult\(124, LocaleController\.getString\(R\.string\.AutoDeleteMessages\), LocaleController\.getString\(R\.string\.PrivacySettings\), R\.drawable\.msg2_secret, \(\) -> \{\n                    if \(getUserConfig\(\)\.getGlobalTTl\(\) >= 0\) \{\n                        presentFragment\(new AutoDeleteMessagesActivity\(\)\);\n                    \}\n                \}\),\n",
+               ""),
+          ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/DataSettingsActivity.java", [
               (r"        callsSectionRow = rowCount\+\+;\n        useLessDataForCallsRow = rowCount\+\+;",
                "        callsSectionRow = -1;\n        useLessDataForCallsRow = -1;", 1),
@@ -2849,6 +2871,12 @@ jobs:
           grep -q "consumer.accept(null)" TMessagesProj/src/main/java/org/telegram/messenger/ChannelBoostsController.java
           grep -q "ChannelColorActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
           grep -q "GroupColorActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+          grep -q "passwordRow = -1" TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
+          grep -q "autoDeleteMesages = -1" TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
+          grep -q "TwoStepVerificationActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+          grep -q "AutoDeleteMessagesActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+          ! grep -q "SearchResult(109" TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+          ! grep -q "SearchResult(124" TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
           grep -q "false && ChatObject.isChannelAndNotMegaGroup" TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java
           grep -q "false && ChatObject.isMegagroup" TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java
           grep -q "octoRollback" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
