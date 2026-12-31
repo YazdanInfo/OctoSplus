@@ -8,6 +8,14 @@ on:
         type: choice
         options: [build, inspect, release]
         default: build
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/octosplus-build.yml
+
+concurrency:
+  group: octosplus-build
+  cancel-in-progress: true
 
 permissions:
   contents: read
