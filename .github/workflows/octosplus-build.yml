@@ -2042,7 +2042,7 @@ jobs:
           test "$(grep -c 'Compat.CUSTOM_EMOJI' TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java)" = "3"
           grep -q "Compat.CUSTOM_EMOJI ? rowCount++" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           grep -q "colorPickerRow = rowCount++" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
-          grep -q "Soroush Plus Pro" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+          ! grep -q "Name and profile colors need Soroush Plus Pro" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           ! grep -q "new PremiumFeatureBottomSheet" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           grep -q "return currentUser.premium;" TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
           ! grep -R -q '"OctoGram"' TMessagesProj/src/main/java
