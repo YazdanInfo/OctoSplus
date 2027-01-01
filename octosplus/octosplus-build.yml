@@ -3798,6 +3798,256 @@ jobs:
           }
           ''', encoding="utf-8")
           print("SplusCallActivity.kt installed")
+
+          # Client-side scheduled messages: hold scheduled sends on the
+          # device with an exact alarm instead of schedule_date on the
+          # server. Pending messages stay in the existing Scheduled
+          # Messages list with edit, delete and send-now.
+          client_sched_java = """
+          package org.telegram.messenger;
+
+          import android.app.AlarmManager;
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.os.Build;
+
+          import java.util.ArrayList;
+          import java.util.HashSet;
+          import java.util.Set;
+
+          // OctoSplus client-side scheduled messages. The message itself lives
+          // in the normal scheduled_messages_v2 table and shows in the existing
+          // Scheduled Messages list. This registry only remembers when each
+          // local message is due and wakes the app with an exact alarm.
+          public class ClientScheduledMessages {
+
+              private static final String PREFS = "client_scheduled_messages";
+              private static final String KEY = "entries";
+              public static final String ACTION_DUE = "io.github.yazdaninfo.octosplus.CLIENT_SCHEDULED_DUE";
+
+              private static SharedPreferences prefs(Context context) {
+                  return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+              }
+
+              private static String entry(int account, long dialogId, int messageId, int date) {
+                  return account + ":" + dialogId + ":" + messageId + ":" + date;
+              }
+
+              public static synchronized void register(int account, long dialogId, int messageId, int date) {
+                  Context context = ApplicationLoader.applicationContext;
+                  if (context == null || messageId == 0) {
+                      return;
+                  }
+                  if (date == 0x7ffffffe) {
+                      date = (int) (System.currentTimeMillis() / 1000);
+                  }
+                  Set<String> entries = new HashSet<>(prefs(context).getStringSet(KEY, new HashSet<>()));
+                  entries.removeIf(e -> e.startsWith(account + ":" + dialogId + ":" + messageId + ":"));
+                  entries.add(entry(account, dialogId, messageId, date));
+                  prefs(context).edit().putStringSet(KEY, entries).apply();
+                  scheduleNext(context);
+              }
+
+              public static synchronized void unregister(int account, long dialogId, int messageId) {
+                  Context context = ApplicationLoader.applicationContext;
+                  if (context == null) {
+                      return;
+                  }
+                  Set<String> entries = new HashSet<>(prefs(context).getStringSet(KEY, new HashSet<>()));
+                  if (entries.removeIf(e -> e.startsWith(account + ":" + dialogId + ":" + messageId + ":"))) {
+                      prefs(context).edit().putStringSet(KEY, entries).apply();
+                  }
+                  scheduleNext(context);
+              }
+
+              public static synchronized void scheduleNext(Context context) {
+                  if (context == null) {
+                      return;
+                  }
+                  long now = System.currentTimeMillis() / 1000;
+                  long earliest = Long.MAX_VALUE;
+                  for (String e : prefs(context).getStringSet(KEY, new HashSet<>())) {
+                      String[] parts = e.split(":");
+                      if (parts.length == 4) {
+                          try {
+                              earliest = Math.min(earliest, Long.parseLong(parts[3]));
+                          } catch (NumberFormatException ignored) {
+                          }
+                      }
+                  }
+                  AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                  if (alarmManager == null) {
+                      return;
+                  }
+                  Intent intent = new Intent(context, Receiver.class);
+                  intent.setAction(ACTION_DUE);
+                  PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 7301, intent,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                  if (earliest == Long.MAX_VALUE) {
+                      alarmManager.cancel(pendingIntent);
+                      return;
+                  }
+                  long triggerAt = Math.max(earliest, now) * 1000L;
+                  try {
+                      if (Build.VERSION.SDK_INT >= 31 && !alarmManager.canScheduleExactAlarms()) {
+                          alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent);
+                      } else {
+                          alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent);
+                      }
+                  } catch (Exception e) {
+                      try {
+                          alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent);
+                      } catch (Exception ignored) {
+                      }
+                  }
+              }
+
+              // Called by the alarm and on boot. Due entries are dropped from the
+              // registry and the normal unsent-message loader sends them, so a
+              // message scheduled before an app restart or reboot still goes out.
+              public static synchronized void checkDue(Context context) {
+                  if (context == null) {
+                      return;
+                  }
+                  long now = System.currentTimeMillis() / 1000;
+                  Set<String> entries = new HashSet<>(prefs(context).getStringSet(KEY, new HashSet<>()));
+                  Set<Integer> dueAccounts = new HashSet<>();
+                  entries.removeIf(e -> {
+                      String[] parts = e.split(":");
+                      if (parts.length != 4) {
+                          return true;
+                      }
+                      try {
+                          if (Long.parseLong(parts[3]) <= now) {
+                              dueAccounts.add(Integer.parseInt(parts[0]));
+                              return true;
+                          }
+                      } catch (NumberFormatException ignored) {
+                          return true;
+                      }
+                      return false;
+                  });
+                  prefs(context).edit().putStringSet(KEY, entries).apply();
+                  for (int account : dueAccounts) {
+                      try {
+                          SendMessagesHelper.getInstance(account).checkUnsentMessages();
+                      } catch (Exception e) {
+                          notifyFailure(context);
+                      }
+                  }
+                  scheduleNext(context);
+              }
+
+              // Send one pending scheduled message right now. The scheduled row
+              // is removed locally first, then the normal retry path sends it as
+              // a regular message with no schedule_date on the wire.
+              public static void sendNow(int account, MessageObject messageObject) {
+                  if (messageObject == null || messageObject.messageOwner == null) {
+                      return;
+                  }
+                  long dialogId = messageObject.getDialogId();
+                  unregister(account, dialogId, messageObject.getId());
+                  ArrayList<Integer> ids = new ArrayList<>();
+                  ids.add(messageObject.getId());
+                  MessagesController.getInstance(account).deleteMessages(ids, null, null, dialogId, 0, false, 1, true);
+                  messageObject.scheduled = false;
+                  messageObject.messageOwner.date = (int) (System.currentTimeMillis() / 1000);
+                  messageObject.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_SENDING;
+                  if (!SendMessagesHelper.getInstance(account).retrySendMessage(messageObject, false)) {
+                      Context context = ApplicationLoader.applicationContext;
+                      if (context != null) {
+                          notifyFailure(context);
+                      }
+                  }
+              }
+
+              public static void notifyFailure(Context context) {
+                  try {
+                      NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (manager == null) {
+                          return;
+                      }
+                      if (Build.VERSION.SDK_INT >= 26) {
+                          manager.createNotificationChannel(new NotificationChannel(
+                                  "client_scheduled", "Scheduled messages", NotificationManager.IMPORTANCE_DEFAULT));
+                      }
+                      Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                              ? new Notification.Builder(context, "client_scheduled")
+                              : new Notification.Builder(context);
+                      Notification notification = builder
+                              .setSmallIcon(android.R.drawable.stat_notify_error)
+                              .setContentTitle("Scheduled message could not be sent")
+                              .setContentText("Open OctoSplus and check the Scheduled Messages list.")
+                              .setAutoCancel(true)
+                              .build();
+                      manager.notify(7302, notification);
+                  } catch (Exception ignored) {
+                  }
+              }
+
+              public static class Receiver extends BroadcastReceiver {
+                  @Override
+                  public void onReceive(Context context, Intent intent) {
+                      if (intent != null && Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+                          scheduleNext(context);
+                      }
+                      checkDue(context);
+                  }
+              }
+          }
+          """
+          client_sched = root / "TMessagesProj/src/main/java/org/telegram/messenger/ClientScheduledMessages.java"
+          client_sched.write_text(client_sched_java, encoding="utf-8")
+          print("ClientScheduledMessages.java installed")
+          edit_exact("TMessagesProj/src/main/AndroidManifest.xml", [
+              (r'<uses-permission android:name="android\.permission\.RECEIVE_BOOT_COMPLETED" />',
+               '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
+               '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />'),
+              (r'        <receiver\n            android:name="\.AutoMessageHeardReceiver"',
+               '        <receiver android:name="org.telegram.messenger.ClientScheduledMessages$Receiver" android:exported="false">\n'
+               '            <intent-filter>\n'
+               '                <action android:name="io.github.yazdaninfo.octosplus.CLIENT_SCHEDULED_DUE" />\n'
+               '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+               '            </intent-filter>\n'
+               '        </receiver>\n'
+               '        <receiver\n            android:name=".AutoMessageHeardReceiver"'),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java", [
+              ('\\ \\ \\ \\ protected\\ void\\ performSendMessageRequest\\(final\\ TLObject\\ req,\\ final\\ MessageObject\\ msgObj,\\ final\\ String\\ originalPath,\\ DelayedMessage\\ parentMessage,\\ boolean\\ check,\\ DelayedMessage\\ delayedMessage,\\ Object\\ parentObject,\\ HashMap<String,\\ String>\\ params,\\ boolean\\ scheduled\\)\\ \\{',
+               '    protected void performSendMessageRequest(final TLObject req, final MessageObject msgObj, final String originalPath, DelayedMessage parentMessage, boolean check, DelayedMessage delayedMessage, Object parentObject, HashMap<String, String> params, boolean scheduled) {\n        if (scheduled && !(req instanceof TLRPC.TL_messages_editMessage) && msgObj != null && msgObj.messageOwner != null && msgObj.messageOwner.date > System.currentTimeMillis() / 1000) {\n            ClientScheduledMessages.register(currentAccount, msgObj.getDialogId(), msgObj.getId(), msgObj.messageOwner.date);\n            return;\n        }'),
+              ('\\ \\ \\ \\ protected\\ void\\ performSendMessageRequestMulti\\(final\\ TLRPC\\.TL_messages_sendMultiMedia\\ req,\\ final\\ ArrayList<MessageObject>\\ msgObjs,\\ final\\ ArrayList<String>\\ originalPaths,\\ final\\ ArrayList<Object>\\ parentObjects,\\ DelayedMessage\\ delayedMessage,\\ boolean\\ scheduled\\)\\ \\{',
+               '    protected void performSendMessageRequestMulti(final TLRPC.TL_messages_sendMultiMedia req, final ArrayList<MessageObject> msgObjs, final ArrayList<String> originalPaths, final ArrayList<Object> parentObjects, DelayedMessage delayedMessage, boolean scheduled) {\n        if (scheduled && msgObjs != null && !msgObjs.isEmpty() && msgObjs.get(0).messageOwner != null && msgObjs.get(0).messageOwner.date > System.currentTimeMillis() / 1000) {\n            for (MessageObject msgObj : msgObjs) {\n                ClientScheduledMessages.register(currentAccount, msgObj.getDialogId(), msgObj.getId(), msgObj.messageOwner.date);\n            }\n            return;\n        }'),
+              ('\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ MessageObject\\ messageObject\\ =\\ new\\ MessageObject\\(currentAccount,\\ scheduledMessages\\.get\\(a\\),\\ false,\\ true\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ messageObject\\.scheduled\\ =\\ true;\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ retrySendMessage\\(messageObject,\\ true\\);',
+               '                    MessageObject messageObject = new MessageObject(currentAccount, scheduledMessages.get(a), false, true);\n                    messageObject.scheduled = true;\n                    if (messageObject.messageOwner.date > System.currentTimeMillis() / 1000 && messageObject.messageOwner.date != 0x7ffffffe) {\n                        ClientScheduledMessages.register(currentAccount, messageObject.getDialogId(), messageObject.getId(), messageObject.messageOwner.date);\n                    } else {\n                        ClientScheduledMessages.sendNow(currentAccount, messageObject);\n                    }'),
+              ('\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ boolean\\ scheduledOnline\\ =\\ scheduleDate\\ ==\\ 0x7FFFFFFE;\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ getConnectionsManager\\(\\)\\.sendRequest\\(req,\\ \\(response,\\ error\\)\\ \\->\\ \\{',
+               '                    boolean scheduledOnline = scheduleDate == 0x7FFFFFFE;\n                    if (scheduleDate != 0 && scheduleDate > System.currentTimeMillis() / 1000) {\n                        for (TLRPC.Message heldMessage : newMsgObjArr) {\n                            ClientScheduledMessages.register(currentAccount, peer, heldMessage.id, scheduleDate);\n                        }\n                    } else getConnectionsManager().sendRequest(req, (response, error) -> {'),
+              ('\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\},\\ ConnectionsManager\\.RequestFlagCanCompress\\ \\|\\ ConnectionsManager\\.RequestFlagInvokeAfter\\);\\\n\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(a\\ !=\\ messages\\.size\\(\\)\\ \\-\\ 1\\)\\ \\{',
+               '                    }, ConnectionsManager.RequestFlagCanCompress | ConnectionsManager.RequestFlagInvokeAfter);\n\n                    if (a != messages.size() - 1) {'),
+              ('\\ \\ \\ \\ public\\ int\\ editMessage\\(MessageObject\\ messageObject,\\ String\\ message,\\ boolean\\ searchLinks,\\ final\\ BaseFragment\\ fragment,\\ ArrayList<TLRPC\\.MessageEntity>\\ entities,\\ int\\ scheduleDate\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(fragment\\ ==\\ null\\ \\|\\|\\ fragment\\.getParentActivity\\(\\)\\ ==\\ null\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ return\\ 0;\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\}\\\n',
+               '    public int editMessage(MessageObject messageObject, String message, boolean searchLinks, final BaseFragment fragment, ArrayList<TLRPC.MessageEntity> entities, int scheduleDate) {\n        if (messageObject != null && messageObject.scheduled && messageObject.messageOwner != null) {\n            if (message != null) {\n                messageObject.messageOwner.message = message;\n            }\n            if (entities != null) {\n                messageObject.messageOwner.entities = entities;\n            }\n            if (scheduleDate != 0) {\n                messageObject.messageOwner.date = scheduleDate;\n            }\n            ArrayList<TLRPC.Message> edited = new ArrayList<>();\n            edited.add(messageObject.messageOwner);\n            getMessagesStorage().putMessages(edited, false, true, false, 0, 1, 0);\n            ClientScheduledMessages.register(currentAccount, messageObject.getDialogId(), messageObject.getId(), messageObject.messageOwner.date);\n            getNotificationCenter().postNotificationName(NotificationCenter.scheduledMessagesUpdated);\n            return 1;\n        }\n        if (fragment == null || fragment.getParentActivity() == null) {\n            return 0;\n        }\n'),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
+              ('\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(scheduled\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ getMessagesStorage\\(\\)\\.markMessagesAsDeleted\\(dialogId,\\ messages,\\ true,\\ false,\\ ChatActivity\\.MODE_SCHEDULED,\\ 0\\);',
+               '            if (scheduled) {\n                for (Integer heldId : messages) {\n                    ClientScheduledMessages.unregister(currentAccount, dialogId, heldId);\n                }\n                getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, false, ChatActivity.MODE_SCHEDULED, 0);'),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java", [
+              (r"import org.telegram.messenger.SendMessagesHelper;",
+               "import org.telegram.messenger.ClientScheduledMessages;\nimport org.telegram.messenger.SendMessagesHelper;"),
+              (r"    private final static int share = 69;",
+               "    private final static int share = 69;\n    private final static int send_now_scheduled = 70;"),
+              ('\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\ else\\ if\\ \\(id\\ ==\\ forward\\ \\|\\|\\ id\\ ==\\ forward_noQuote\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ setForwardParams\\(id\\ ==\\ forward_noQuote\\);',
+               '                } else if (id == send_now_scheduled) {\n                    for (int a = 1; a >= 0; a--) {\n                        for (int b = 0; b < selectedMessagesIds[a].size(); b++) {\n                            ClientScheduledMessages.sendNow(currentAccount, selectedMessagesIds[a].valueAt(b));\n                        }\n                        selectedMessagesIds[a].clear();\n                        selectedMessagesCanCopyIds[a].clear();\n                        selectedMessagesCanStarIds[a].clear();\n                    }\n                    hideActionMode();\n                    updatePinnedMessageView(true);\n                    updateVisibleRows();\n                } else if (id == forward || id == forward_noQuote) {\n                    setForwardParams(id == forward_noQuote);'),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java", [
+              (r"        actionMode\.setItemVisibility\(share, View\.GONE\);",
+               "        actionMode.setItemVisibility(share, View.GONE);\n        if (chatMode == MODE_SCHEDULED) {\n            actionModeViews.add(actionMode.addItemWithWidth(send_now_scheduled, R.drawable.msg_send, AndroidUtilities.dp(54), \"Send now\"));\n        }", 1),
+          ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
               (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity") || octoName.equals("TwoStepVerificationActivity") || octoName.equals("TwoStepVerificationSetupActivity") || octoName.equals("AutoDeleteMessagesActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.Toast.makeText(fragment.getContext(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
           ])
@@ -4653,6 +4903,14 @@ jobs:
           test -f TMessagesProj/src/main/java/org/telegram/ui/SplusCallActivity.kt
           grep -q "class SplusCallActivity" TMessagesProj/src/main/java/org/telegram/ui/SplusCallActivity.kt
           grep -q "class SplusCallService" TMessagesProj/src/main/java/org/telegram/ui/SplusCallActivity.kt
+          test -f TMessagesProj/src/main/java/org/telegram/messenger/ClientScheduledMessages.java
+          grep -q "class ClientScheduledMessages" TMessagesProj/src/main/java/org/telegram/messenger/ClientScheduledMessages.java
+          grep -q "ClientScheduledMessages.register" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+          grep -q "ClientScheduledMessages.sendNow" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+          grep -q "ClientScheduledMessages.unregister" TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+          grep -q "send_now_scheduled" TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+          grep -q "ClientScheduledMessages" TMessagesProj/src/main/AndroidManifest.xml
+          grep -q "SCHEDULE_EXACT_ALARM" TMessagesProj/src/main/AndroidManifest.xml
           grep -q "SplusCallActivity" TMessagesProj/src/main/AndroidManifest.xml
           grep -q "SplusCallService" TMessagesProj/src/main/AndroidManifest.xml
           grep -q "FOREGROUND_SERVICE_MICROPHONE" TMessagesProj/src/main/AndroidManifest.xml
