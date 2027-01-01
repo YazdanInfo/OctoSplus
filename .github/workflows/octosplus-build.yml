@@ -3338,11 +3338,11 @@ jobs:
                '            } else if (baseUpdate instanceof TLRPC.TL_updateConferenceCall) {\n'
                '                org.telegram.ui.Components.voip.VoIPHelper.onSplusConferenceUpdate(currentAccount, ((TLRPC.TL_updateConferenceCall) baseUpdate).conference);\n'
                '            } else if (baseUpdate instanceof TLRPC.TL_updateGroupCallConnection) {\n\n'
-               '            } else if (baseUpdate instanceof TLRPC.TL_updateLangPack) {', 1),
+               '            } else if (baseUpdate instanceof TLRPC.TL_updateLangPack) {'),
           ])
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
               (r'    protected void onResume\(\) \{\n        super\.onResume\(\);',
-               '    protected void onResume() {\n        super.onResume();\n        org.telegram.ui.Components.voip.VoIPHelper.checkSplusActiveCalls(this, AccountInstance.getInstance(UserConfig.selectedAccount));', 1),
+               '    protected void onResume() {\n        super.onResume();\n        org.telegram.ui.Components.voip.VoIPHelper.checkSplusActiveCalls(this, AccountInstance.getInstance(UserConfig.selectedAccount));'),
           ])
           # Native calls: LiveKit 2.10.0 is the newest SDK that fits
           # compileSdk 34 (2.11.0+ needs 35, AAR metadata). Protocol
