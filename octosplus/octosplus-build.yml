@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/octosplus-build.yml
+      - octosplus/fa/strings-fa.xml
 
 concurrency:
   group: octosplus-build
@@ -374,6 +375,27 @@ jobs:
                "            return;\n"
                "        }\n"
                "        if (loadingRemoteLanguages) {"),
+              (r"        loadOtherLanguages\(\);\n",
+               "        localeInfo = new LocaleInfo();\n"
+               "        localeInfo.name = \"\u0641\u0627\u0631\u0633\u06cc\";\n"
+               "        localeInfo.nameEnglish = \"Persian\";\n"
+               "        localeInfo.shortName = localeInfo.pluralLangCode = \"fa\";\n"
+               "        localeInfo.pathToFile = null;\n"
+               "        localeInfo.builtIn = true;\n"
+               "        localeInfo.isRtl = true;\n"
+               "        languages.add(localeInfo);\n"
+               "        languagesDict.put(localeInfo.shortName, localeInfo);\n\n"
+               "        loadOtherLanguages();\n"),
+              (r"            if \(currentInfo == null && systemDefaultLocale\.getLanguage\(\) != null\) \{\n",
+               "            if (currentInfo == null && lang == null) {\n"
+               "                currentInfo = getLanguageFromDict(\"fa\");\n"
+               "            }\n"
+               "            if (currentInfo == null && systemDefaultLocale.getLanguage() != null) {\n"),
+              (r"                        TLRPC\.TL_langPackLanguage language = \(TLRPC\.TL_langPackLanguage\) res\.objects\.get\(a\);\n",
+               "                        TLRPC.TL_langPackLanguage language = (TLRPC.TL_langPackLanguage) res.objects.get(a);\n"
+               "                        if (\"fa\".equals(language.lang_code)) {\n"
+               "                            continue;\n"
+               "                        }\n"),
           ])
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java", [
               (r"    private void checkContinueText\(\) \{\n",
@@ -3138,7 +3160,7 @@ jobs:
               (r"iconRow = rowCount\+\+;",
                "iconRow = org.telegram.messenger.Compat.CUSTOM_EMOJI ? rowCount++ : -1;"),
               (r"showDialog\(new PremiumFeatureBottomSheet\(PeerColorActivity\.this, PremiumPreviewFragment\.PREMIUM_FEATURE_NAME_COLOR, true\)\);",
-               "showDialog(new AlertDialog.Builder(getContext(), getResourceProvider()).setTitle(\"Soroush Plus Pro\").setMessage(\"Name and profile colors need Soroush Plus Pro on this account.\").setPositiveButton(\"Purchase Pro\", (dialog, which) -> getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(\"https://splus.ir/Pro_bot\")))).setNegativeButton(LocaleController.getString(R.string.OK), null).create());"),
+               "showDialog(new AlertDialog.Builder(getContext(), getResourceProvider()).setTitle(\"Soroush Plus Pro\").setMessage(LocaleController.getString(R.string.OctoSplusProColorsMessage)).setPositiveButton(LocaleController.getString(R.string.OctoSplusPurchasePro), (dialog, which) -> getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(\"https://splus.ir/Pro_bot\")))).setNegativeButton(LocaleController.getString(R.string.OK), null).create());"),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java", [
               (r'if \(!getMessagesController\(\)\.premiumFeaturesBlocked\(\)\) \{\n                    premiumRow = rowCount\+\+;', 'if (false) {\n                    premiumRow = rowCount++;', 1),
@@ -4054,7 +4076,7 @@ jobs:
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java", [
               (r"        actionMode\.setItemVisibility\(share, View\.GONE\);",
-               "        actionMode.setItemVisibility(share, View.GONE);\n        if (chatMode == MODE_SCHEDULED) {\n            actionModeViews.add(actionMode.addItemWithWidth(send_now_scheduled, R.drawable.msg_send, AndroidUtilities.dp(54), \"Send now\"));\n        }", 1),
+               "        actionMode.setItemVisibility(share, View.GONE);\n        if (chatMode == MODE_SCHEDULED) {\n            actionModeViews.add(actionMode.addItemWithWidth(send_now_scheduled, R.drawable.msg_send, AndroidUtilities.dp(54), LocaleController.getString(R.string.OctoSplusSendNow)));\n        }", 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
               (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity") || octoName.equals("TwoStepVerificationActivity") || octoName.equals("TwoStepVerificationSetupActivity") || octoName.equals("AutoDeleteMessagesActivity") || octoName.equals("ChatLinkActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.Toast.makeText(fragment.getContext(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
@@ -4168,7 +4190,7 @@ jobs:
               (r"                /\*if \(ChatObject\.canChangeChatInfo\(chat\)\) \{\n                    editItemVisible = true;\n                \}\*/\n                editItemVisible = true;",
                "                editItemVisible = ChatObject.canUserDoAdminAction(chat, ChatObject.ACTION_CHANGE_INFO);"),
               (r"showDialog\(new PremiumFeatureBottomSheet\(ProfileActivity\.this, PremiumPreviewFragment\.PREMIUM_FEATURE_NAME_COLOR, true\)\);",
-               "showDialog(new AlertDialog.Builder(getContext(), getResourceProvider()).setTitle(\"Soroush Plus Pro\").setMessage(\"Name and profile colors need Soroush Plus Pro on this account.\").setPositiveButton(\"Purchase Pro\", (dialog, which) -> getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(\"https://splus.ir/Pro_bot\")))).setNegativeButton(LocaleController.getString(R.string.OK), null).create());"),
+               "showDialog(new AlertDialog.Builder(getContext(), getResourceProvider()).setTitle(\"Soroush Plus Pro\").setMessage(LocaleController.getString(R.string.OctoSplusProColorsMessage)).setPositiveButton(LocaleController.getString(R.string.OctoSplusPurchasePro), (dialog, which) -> getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(\"https://splus.ir/Pro_bot\")))).setNegativeButton(LocaleController.getString(R.string.OK), null).create());"),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/TopicsFragment.java", [
               (r"ChatObject\.canCreateTopic\(chatLocal\)", "ChatObject.canManageTopics(chatLocal)", 1),
@@ -4478,19 +4500,19 @@ jobs:
                "                            .onClick(() -> fragment.getParentActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(\"https://splus.ir/yazdaninfo\"))))\n"
                "                            .value(\"@yazdaninfo\")\n"
                "                            .icon(R.drawable.msg_contacts)\n"
-               "                            .title(\"Creator\")\n"
+               "                            .title(LocaleController.getString(R.string.OctoSplusCreator))\n"
                "                            .build());\n"
                "                    category.row(new TextIconRow.TextIconRowBuilder()\n"
                "                            .onClick(() -> fragment.getParentActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(\"https://splus.ir/octogramapp\"))))\n"
                "                            .value(\"@octogramapp\")\n"
                "                            .icon(R.drawable.msg_channel)\n"
-               "                            .title(\"Channel\")\n"
+               "                            .title(LocaleController.getString(R.string.OctoSplusChannel))\n"
                "                            .build());\n"
                "                    category.row(new TextIconRow.TextIconRowBuilder()\n"
                "                            .onClick(() -> fragment.getParentActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(\"https://github.com/YazdanInfo/OctoSplus\"))))\n"
                "                            .value(\"github.com/YazdanInfo/OctoSplus\")\n"
                "                            .icon(R.drawable.outline_source_white_28)\n"
-               "                            .title(\"Source code\")\n"
+               "                            .title(LocaleController.getString(R.string.OctoSplusSourceCode))\n"
                "                            .build());\n"
                "                })\n"
                "                .row(new FooterRow.FooterRowBuilder().title(footer).build())", 1),
@@ -4605,11 +4627,11 @@ jobs:
               (r"        premiumButtonView\.buttonLayout\.setOnClickListener\(v -> \{.*?        \}\);\n        premiumButtonView\.overlayTextView\.setOnClickListener",
                "        premiumButtonView.buttonLayout.setOnClickListener(v -> {\n            getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(\"https://splus.ir/Pro_bot\")));\n            dismiss();\n        });\n        premiumButtonView.overlayTextView.setOnClickListener"),
               (r"    private void setButtonText\(\) \{.*?\n    \}\n\n    @Override\n    public void show\(\)",
-               "    private void setButtonText() {\n        premiumButtonView.buttonTextView.setText(\"Purchase Pro\");\n    }\n\n    @Override\n    public void show()"),
+               "    private void setButtonText() {\n        premiumButtonView.buttonTextView.setText(LocaleController.getString(R.string.OctoSplusPurchasePro));\n    }\n\n    @Override\n    public void show()"),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumNotAvailableBottomSheet.java", [
               (r"        buttonTextView\.setText\(LocaleController\.getString\(R\.string\.InstallOfficialApp\)\);",
-               "        buttonTextView.setText(\"Purchase Pro\");", 1),
+               "        buttonTextView.setText(LocaleController.getString(R.string.OctoSplusPurchasePro));", 1),
               (r'                v\.getContext\(\)\.startActivity\(new Intent\(Intent\.ACTION_VIEW, Uri\.parse\("https://play\.google\.com/store/apps/details\?id=org\.telegram\.messenger"\)\)\);',
                '                v.getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(\"https://splus.ir/Pro_bot\")));\n                dismiss();', 1),
               (r"        title\.setText\(AndroidUtilities\.replaceTags\(LocaleController\.getString\(R\.string\.SubscribeToPremiumOfficialAppNeeded\)\)\);",
@@ -4778,7 +4800,7 @@ jobs:
           ])
           edit_exact("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoGeneralSettingsUI.java", [
               (r'\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ category\.row\(new\ SwitchRow\.SwitchRowBuilder\(\)\n\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \.preferenceValue\(OctoConfig\.INSTANCE\.promptBeforeCalling\)\n\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \.title\(LocaleController\.formatString\("PromptBeforeCalling",\ R\.string\.PromptBeforeCalling\)\)\n\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \.description\(LocaleController\.formatString\("PromptBeforeCalling_Desc",\ R\.string\.PromptBeforeCalling_Desc\)\)\n\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \.build\(\)\);\n',
-               "                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.promptBeforeCalling)\n                            .title(LocaleController.formatString(\"PromptBeforeCalling\", R.string.PromptBeforeCalling))\n                            .description(LocaleController.formatString(\"PromptBeforeCalling_Desc\", R.string.PromptBeforeCalling_Desc))\n                            .build());\n                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.ghostMode)\n                            .title(\"Ghost Mode\")\n                            .description(\"Hide online status, read receipts, typing and story views on Soroush Plus\")\n                            .build());\n                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.ghostHideOnline)\n                            .title(\"Ghost: hide online status\")\n                            .description(\"Never send online status, last seen stays old\")\n                            .showIf(OctoConfig.INSTANCE.ghostMode)\n                            .build());\n                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.ghostNoReadReceipts)\n                            .title(\"Ghost: no read receipts\")\n                            .description(\"Chats look unread to others, unread clears only on this device\")\n                            .showIf(OctoConfig.INSTANCE.ghostMode)\n                            .build());\n                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.ghostNoTyping)\n                            .title(\"Ghost: no typing\")\n                            .description(\"Others never see typing or recording actions\")\n                            .showIf(OctoConfig.INSTANCE.ghostMode)\n                            .build());\n                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.ghostNoStoryViews)\n                            .title(\"Ghost: no story views\")\n                            .description(\"Watching stories does not count as a view\")\n                            .showIf(OctoConfig.INSTANCE.ghostMode)\n                            .build());\n"),
+               "                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.promptBeforeCalling)\n                            .title(LocaleController.formatString(\"PromptBeforeCalling\", R.string.PromptBeforeCalling))\n                            .description(LocaleController.formatString(\"PromptBeforeCalling_Desc\", R.string.PromptBeforeCalling_Desc))\n                            .build());\n                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.ghostMode)\n                            .title(LocaleController.getString(R.string.OctoSplusGhostMode))\n                            .description(LocaleController.getString(R.string.OctoSplusGhostModeDesc))\n                            .build());\n                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.ghostHideOnline)\n                            .title(LocaleController.getString(R.string.OctoSplusGhostHideOnline))\n                            .description(LocaleController.getString(R.string.OctoSplusGhostHideOnlineDesc))\n                            .showIf(OctoConfig.INSTANCE.ghostMode)\n                            .build());\n                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.ghostNoReadReceipts)\n                            .title(LocaleController.getString(R.string.OctoSplusGhostNoReadReceipts))\n                            .description(LocaleController.getString(R.string.OctoSplusGhostNoReadReceiptsDesc))\n                            .showIf(OctoConfig.INSTANCE.ghostMode)\n                            .build());\n                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.ghostNoTyping)\n                            .title(LocaleController.getString(R.string.OctoSplusGhostNoTyping))\n                            .description(LocaleController.getString(R.string.OctoSplusGhostNoTypingDesc))\n                            .showIf(OctoConfig.INSTANCE.ghostMode)\n                            .build());\n                    category.row(new SwitchRow.SwitchRowBuilder()\n                            .preferenceValue(OctoConfig.INSTANCE.ghostNoStoryViews)\n                            .title(LocaleController.getString(R.string.OctoSplusGhostNoStoryViews))\n                            .description(LocaleController.getString(R.string.OctoSplusGhostNoStoryViewsDesc))\n                            .showIf(OctoConfig.INSTANCE.ghostMode)\n                            .build());\n"),
           ])
           edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java", [
               (r"public class ConnectionsManager extends BaseController \{\n",
@@ -5181,6 +5203,68 @@ jobs:
                   }
                   sendMessage(SendMessagesHelper.SendMessageParams.of(messageObject));
                   return true;""")
+          # Release R8 keeps: fragment simple-name gates, LiveKit,
+          # plural strings looked up by constructed name.
+          edit_exact("TMessagesProj/proguard-rules.pro", [
+              (r"-dontwarn com\.google\.j2objc\.annotations\.Weak\n?",
+               "-dontwarn com.google.j2objc.annotations.Weak\n"
+               "# OctoSplus release keeps\n"
+               "-keepnames class org.telegram.ui.**Activity\n"
+               "-keepnames class org.telegram.ui.**Fragment\n"
+               "-keep class io.livekit.android.** { *; }\n"
+               "-keep class livekit.org.webrtc.** { *; }\n"
+               "-keep class com.twilio.audioswitch.** { *; }\n"
+               "-keep class org.webrtc.** { *; }\n"
+               "-keepclassmembers class * implements android.os.Parcelable {\n"
+               "    public static final android.os.Parcelable$Creator CREATOR;\n"
+               "}\n"
+               "-keepattributes *Annotation*\n"),
+          ])
+          keep_xml = root / "TMessagesProj/src/main/res/raw/keep.xml"
+          keep_xml.parent.mkdir(parents=True, exist_ok=True)
+          keep_xml.write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources xmlns:tools="http://schemas.android.com/tools" '
+              'tools:keep="@string/*_zero,@string/*_one,@string/*_two,'
+              '@string/*_few,@string/*_many,@string/*_other" />\n',
+              encoding="utf-8")
+          print("OctoSplus release keeps installed")
+          # Persian built-in: values-fa core strings, English defaults
+          # for new OctoSplus keys in strings_octo.xml.
+          fa_src = pathlib.Path("/tmp/octosplus-files/fa/strings-fa.xml")
+          fa_dst = root / "TMessagesProj/src/main/res/values-fa/strings.xml"
+          fa_dst.parent.mkdir(parents=True, exist_ok=True)
+          fa_dst.write_text(fa_src.read_text(encoding="utf-8"), encoding="utf-8")
+          print("values-fa installed, strings:", fa_dst.read_text(encoding="utf-8").count("<string name="))
+          octo_en = {
+              "OctoSplusGhostMode": "Ghost Mode",
+              "OctoSplusGhostModeDesc": "Hide online status, read receipts, typing and story views on Soroush Plus",
+              "OctoSplusGhostHideOnline": "Ghost: hide online status",
+              "OctoSplusGhostHideOnlineDesc": "Never send online status, last seen stays old",
+              "OctoSplusGhostNoReadReceipts": "Ghost: no read receipts",
+              "OctoSplusGhostNoReadReceiptsDesc": "Chats look unread to others, unread clears only on this device",
+              "OctoSplusGhostNoTyping": "Ghost: no typing",
+              "OctoSplusGhostNoTypingDesc": "Others never see typing or recording actions",
+              "OctoSplusGhostNoStoryViews": "Ghost: no story views",
+              "OctoSplusGhostNoStoryViewsDesc": "Watching stories does not count as a view",
+              "OctoSplusCreator": "Creator",
+              "OctoSplusChannel": "Channel",
+              "OctoSplusSourceCode": "Source code",
+              "OctoSplusSendNow": "Send now",
+              "OctoSplusPurchasePro": "Purchase Pro",
+              "OctoSplusProColorsMessage": "Name and profile colors need Soroush Plus Pro on this account.",
+          }
+          octo_path = root / "TMessagesProj/src/main/res/values/strings_octo.xml"
+          octo_text = octo_path.read_text(encoding="utf-8")
+          for key in octo_en:
+              if 'name="' + key + '"' in octo_text:
+                  sys.exit("FAILED duplicate OctoSplus string " + key)
+          en_block = "".join('    <string name="' + k + '">' + v + "</string>\n" for k, v in octo_en.items())
+          octo_text2, n_en = re.subn(r"</resources>", lambda m: en_block + "</resources>", octo_text, count=1)
+          print("strings_octo OctoSplus defaults replacements", n_en)
+          if n_en != 1:
+              sys.exit("FAILED strings_octo resources end not found")
+          octo_path.write_text(octo_text2, encoding="utf-8")
           print("ALL PATCHES APPLIED")
           # Telegram-only sweep 2027-01-01: every reachable
           # entry point with no SPlus request behind it,
@@ -5609,6 +5693,14 @@ jobs:
           grep -q "public static boolean USE_CLOUD_STRINGS = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
           echo "verify full release app"
           grep -q "minifyEnabled true" TMessagesProj_App/build.gradle
+          grep -q "keepnames class org.telegram.ui" TMessagesProj/proguard-rules.pro
+          grep -q "io.livekit.android" TMessagesProj/proguard-rules.pro
+          test -f TMessagesProj/src/main/res/raw/keep.xml
+          test -f TMessagesProj/src/main/res/values-fa/strings.xml
+          grep -q 'getLanguageFromDict("fa")' TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java
+          grep -q 'name="OctoSplusGhostMode"' TMessagesProj/src/main/res/values/strings_octo.xml
+          grep -q 'name="OctoSplusGhostMode"' TMessagesProj/src/main/res/values-fa/strings.xml
+          test "$(grep -c '<string name=' TMessagesProj/src/main/res/values-fa/strings.xml)" -ge 559
           grep -q "shrinkResources true" TMessagesProj_App/build.gradle
           grep -q "proguardFiles '../TMessagesProj/proguard-rules.pro'" TMessagesProj_App/build.gradle
           test -f TMessagesProj/proguard-rules.pro
@@ -5723,7 +5815,7 @@ jobs:
           ! grep -q "buyPremium" TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumFeatureBottomSheet.java
           grep -q "splus.ir/Pro_bot" TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumFeatureBottomSheet.java
           grep -q "splus.ir/Pro_bot" TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumNotAvailableBottomSheet.java
-          grep -q "Purchase Pro" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+          grep -q "OctoSplusPurchasePro" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           ! grep -q "play.google.com" TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumNotAvailableBottomSheet.java
           grep -q "QuickRepliesSettingsActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
           grep -q "Not available on Soroush Plus" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
@@ -5733,7 +5825,7 @@ jobs:
           grep -q "passwordRow = -1" TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
           grep -q "autoDeleteMesages = -1" TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
           grep -q "ghostMode" TMessagesProj/src/main/java/it/octogram/android/OctoConfig.java
-          grep -q "Ghost Mode" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoGeneralSettingsUI.java
+          grep -q "OctoSplusGhostMode" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoGeneralSettingsUI.java
           grep -q "octoGhostOfflineSent" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
           grep -q "TL_stories_readStories" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
           grep -q "TL_messages_setTyping" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
