@@ -3138,7 +3138,7 @@ jobs:
               (r"iconRow = rowCount\+\+;",
                "iconRow = org.telegram.messenger.Compat.CUSTOM_EMOJI ? rowCount++ : -1;"),
               (r"showDialog\(new PremiumFeatureBottomSheet\(PeerColorActivity\.this, PremiumPreviewFragment\.PREMIUM_FEATURE_NAME_COLOR, true\)\);",
-               "showDialog(new AlertDialog.Builder(getContext(), getResourceProvider()).setTitle(\"Soroush Plus Pro\").setMessage(\"Name and profile colors need Soroush Plus Pro on this account.\").setPositiveButton(LocaleController.getString(R.string.OK), null).create());"),
+               "showDialog(new AlertDialog.Builder(getContext(), getResourceProvider()).setTitle(\"Soroush Plus Pro\").setMessage(\"Name and profile colors need Soroush Plus Pro on this account.\").setPositiveButton(\"Purchase Pro\", (dialog, which) -> getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(\"https://splus.ir/Pro_bot\")))).setNegativeButton(LocaleController.getString(R.string.OK), null).create());"),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java", [
               (r'if \(!getMessagesController\(\)\.premiumFeaturesBlocked\(\)\) \{\n                    premiumRow = rowCount\+\+;', 'if (false) {\n                    premiumRow = rowCount++;', 1),
@@ -4168,7 +4168,7 @@ jobs:
               (r"                /\*if \(ChatObject\.canChangeChatInfo\(chat\)\) \{\n                    editItemVisible = true;\n                \}\*/\n                editItemVisible = true;",
                "                editItemVisible = ChatObject.canUserDoAdminAction(chat, ChatObject.ACTION_CHANGE_INFO);"),
               (r"showDialog\(new PremiumFeatureBottomSheet\(ProfileActivity\.this, PremiumPreviewFragment\.PREMIUM_FEATURE_NAME_COLOR, true\)\);",
-               "showDialog(new AlertDialog.Builder(getContext(), getResourceProvider()).setTitle(\"Soroush Plus Pro\").setMessage(\"Name and profile colors need Soroush Plus Pro on this account.\").setPositiveButton(LocaleController.getString(R.string.OK), null).create());"),
+               "showDialog(new AlertDialog.Builder(getContext(), getResourceProvider()).setTitle(\"Soroush Plus Pro\").setMessage(\"Name and profile colors need Soroush Plus Pro on this account.\").setPositiveButton(\"Purchase Pro\", (dialog, which) -> getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(\"https://splus.ir/Pro_bot\")))).setNegativeButton(LocaleController.getString(R.string.OK), null).create());"),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/TopicsFragment.java", [
               (r"ChatObject\.canCreateTopic\(chatLocal\)", "ChatObject.canManageTopics(chatLocal)", 1),
@@ -4603,19 +4603,19 @@ jobs:
           # button only dismisses, never buyPremium or Play Store.
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumFeatureBottomSheet.java", [
               (r"        premiumButtonView\.buttonLayout\.setOnClickListener\(v -> \{.*?        \}\);\n        premiumButtonView\.overlayTextView\.setOnClickListener",
-               "        premiumButtonView.buttonLayout.setOnClickListener(v -> {\n            android.widget.Toast.makeText(getContext(), \"This needs Soroush Plus Pro. Pro purchase is not available in OctoSplus yet.\", android.widget.Toast.LENGTH_LONG).show();\n            dismiss();\n        });\n        premiumButtonView.overlayTextView.setOnClickListener"),
+               "        premiumButtonView.buttonLayout.setOnClickListener(v -> {\n            getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(\"https://splus.ir/Pro_bot\")));\n            dismiss();\n        });\n        premiumButtonView.overlayTextView.setOnClickListener"),
               (r"    private void setButtonText\(\) \{.*?\n    \}\n\n    @Override\n    public void show\(\)",
-               "    private void setButtonText() {\n        premiumButtonView.buttonTextView.setText(\"Soroush Plus Pro\");\n    }\n\n    @Override\n    public void show()"),
+               "    private void setButtonText() {\n        premiumButtonView.buttonTextView.setText(\"Purchase Pro\");\n    }\n\n    @Override\n    public void show()"),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumNotAvailableBottomSheet.java", [
               (r"        buttonTextView\.setText\(LocaleController\.getString\(R\.string\.InstallOfficialApp\)\);",
-               "        buttonTextView.setText(LocaleController.getString(R.string.OK));", 1),
+               "        buttonTextView.setText(\"Purchase Pro\");", 1),
               (r'                v\.getContext\(\)\.startActivity\(new Intent\(Intent\.ACTION_VIEW, Uri\.parse\("https://play\.google\.com/store/apps/details\?id=org\.telegram\.messenger"\)\)\);',
-               '                dismiss();', 1),
+               '                v.getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(\"https://splus.ir/Pro_bot\")));\n                dismiss();', 1),
               (r"        title\.setText\(AndroidUtilities\.replaceTags\(LocaleController\.getString\(R\.string\.SubscribeToPremiumOfficialAppNeeded\)\)\);",
                "        title.setText(\"Soroush Plus Pro\");", 1),
               (r"        description\.setText\(AndroidUtilities\.replaceTags\(LocaleController\.getString\(R\.string\.SubscribeToPremiumOfficialAppNeededDescription\)\)\);",
-               "        description.setText(\"This needs Soroush Plus Pro. Pro purchase is not available in OctoSplus yet.\");", 1),
+               "        description.setText(\"This needs Soroush Plus Pro. Purchase it from @Pro_bot.\");", 1),
           ])
           # DoH fallback: Google, Mozilla and Firebase DNS cannot
           # resolve here and only spam and delay connects. Static
@@ -5721,6 +5721,9 @@ jobs:
           grep -q "stickers bot is not available" TMessagesProj/src/main/java/org/telegram/ui/StickersActivity.java
           grep -q "drawer_calls\", false" TMessagesProj/src/main/java/it/octogram/android/OctoConfig.java
           ! grep -q "buyPremium" TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumFeatureBottomSheet.java
+          grep -q "splus.ir/Pro_bot" TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumFeatureBottomSheet.java
+          grep -q "splus.ir/Pro_bot" TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumNotAvailableBottomSheet.java
+          grep -q "Purchase Pro" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
           ! grep -q "play.google.com" TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/PremiumNotAvailableBottomSheet.java
           grep -q "QuickRepliesSettingsActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
           grep -q "Not available on Soroush Plus" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
