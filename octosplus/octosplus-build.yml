@@ -5721,6 +5721,7 @@ jobs:
           set -o pipefail
           chmod +x gradlew
           TASK=assembleDebug
+          KIND=debug
           if [ "${{ inputs.mode }}" = "release" ]; then
             if [ -z "$OCTOSPLUS_KEYSTORE_BASE64" ] || [ -z "$OCTOSPLUS_STORE_PASSWORD" ] || [ -z "$OCTOSPLUS_KEY_ALIAS" ] || [ -z "$OCTOSPLUS_KEY_PASSWORD" ]; then
               echo "Release mode needs OCTOSPLUS_KEYSTORE_BASE64, OCTOSPLUS_STORE_PASSWORD, OCTOSPLUS_KEY_ALIAS, OCTOSPLUS_KEY_PASSWORD secrets. Never commit keystore or passwords."
@@ -5729,14 +5730,20 @@ jobs:
             printf '%s' "$OCTOSPLUS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/octosplus.keystore"
             printf 'keyPath=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/octosplus.keystore" "$OCTOSPLUS_STORE_PASSWORD" "$OCTOSPLUS_KEY_ALIAS" "$OCTOSPLUS_KEY_PASSWORD" > signing.properties
             TASK=assembleRelease
+            KIND=release
           fi
+          VER="$(grep '^APP_VERSION_NAME=' gradle.properties | cut -d= -f2)"
+          test -n "$VER"
+          OUT="OctoSplus${VER}${KIND}"
+          echo "OCTOSPLUS_OUT=$OUT" >> "$GITHUB_ENV"
+          echo "Output name: $OUT.apk / $OUT.apkm"
           ./gradlew :TMessagesProj_App:$TASK --no-configuration-cache --stacktrace 2>&1 | tee build.log
           APK_COUNT="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' | wc -l)"
           test "$APK_COUNT" = "1"
           APK="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' -print -quit)"
           test -n "$APK"
           ls -lh "$APK"
-          python3 - "$APK" <<'PY'
+          python3 - "$APK" "$OUT" <<'PY'
           import json, pathlib, re, sys, zipfile
           apk = pathlib.Path(sys.argv[1])
           props = dict(line.split("=", 1) for line in pathlib.Path("gradle.properties").read_text().splitlines() if "=" in line)
@@ -5759,26 +5766,28 @@ jobs:
               "arches": ["arm64-v8a"],
           }
           print("APKM info", info)
-          apkm = pathlib.Path("OctoSplus.apkm")
+          apkm = pathlib.Path(sys.argv[2] + ".apkm")
           with zipfile.ZipFile(apkm, "w", zipfile.ZIP_DEFLATED) as z:
               z.write(apk, "base.apk")
               z.writestr("info.json", json.dumps(info))
           print("APKM created", apkm, apkm.stat().st_size)
           PY
-          ls -lh OctoSplus.apkm
-          cp "$APK" OctoSplus.apk
-          ls -lh OctoSplus.apk OctoSplus.apkm
-          unzip -l OctoSplus.apk | grep liblkjingle || echo "WARNING no liblkjingle in APK"
-          unzip -l OctoSplus.apk | grep -E 'lib/(x86|armeabi)' || echo "no non-arm64 native libs"
+          ls -lh "$OUT.apkm"
+          cp "$APK" "$OUT.apk"
+          ls -lh "$OUT.apk" "$OUT.apkm"
+          test -f "OctoSplus${VER}${KIND}.apk"
+          test -f "OctoSplus${VER}${KIND}.apkm"
+          unzip -l "$OUT.apk" | grep liblkjingle || echo "WARNING no liblkjingle in APK"
+          unzip -l "$OUT.apk" | grep -E 'lib/(x86|armeabi)' || echo "no non-arm64 native libs"
 
       - name: Upload APK and APKM
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: OctoSplus-apk
+          name: ${{ env.OCTOSPLUS_OUT }}
           path: |
-            OctoSplus.apk
-            OctoSplus.apkm
+            OctoSplus*.apk
+            OctoSplus*.apkm
             build.log
           if-no-files-found: warn
 
@@ -5789,6 +5798,6 @@ jobs:
         run: |
           TAG="build-${{ github.run_number }}"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "OctoSplus build ${{ github.run_number }}" --notes "OctoSplus APK and APKM from build ${{ github.run_number }}, commit ${{ github.sha }}."
-          gh release upload "$TAG" OctoSplus.apk OctoSplus.apkm --clobber
-          echo "APK: https://github.com/${{ github.repository }}/releases/download/$TAG/OctoSplus.apk"
-          echo "APKM: https://github.com/${{ github.repository }}/releases/download/$TAG/OctoSplus.apkm"
+          gh release upload "$TAG" "$OCTOSPLUS_OUT.apk" "$OCTOSPLUS_OUT.apkm" --clobber
+          echo "APK: https://github.com/${{ github.repository }}/releases/download/$TAG/$OCTOSPLUS_OUT.apk"
+          echo "APKM: https://github.com/${{ github.repository }}/releases/download/$TAG/$OCTOSPLUS_OUT.apkm"

@@ -13,8 +13,8 @@
 
 هر بیلد، فایل مستقیم توی صفحه [Releases](https://github.com/YazdanInfo/OctoSplus/releases) منتشر می‌کنه:
 
-- `OctoSplus.apk`: مستقیم نصب کنید.
-- `OctoSplus.apkm`: با APKMirror Installer یا SAI نصب کنید.
+- `OctoSplus0.1.4debug.apk`: مستقیم نصب کنید. نسخه ریلیز با پسوند `release` منتشر می‌شه، مثل `OctoSplus0.1.4release.apk`.
+- `OctoSplus0.1.4debug.apkm`: با APKMirror Installer یا SAI نصب کنید.
 
 بیلدها فقط arm64-v8a هستن.
 
