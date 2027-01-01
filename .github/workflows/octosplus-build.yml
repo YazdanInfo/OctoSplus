@@ -5260,8 +5260,8 @@ jobs:
           edit("TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java", [
               ('if \\(\\(ChatObject\\.isChannel\\(currentChat\\) \\|\\| currentChat\\.gigagroup\\) && ChatObject\\.hasAdminRights\\(currentChat\\)\\) \\{', 'if (false) {', 1),
               ('if \\(currentChat\\.megagroup && \\(info == null \\|\\| info\\.can_set_location\\)\\) \\{', 'if (false) {', 1),
-              ('Browser\\.openUrl\\(v\\.getContext\\(\\), "https://t\\.me/BotFather\\?start=" \\+ getActiveUsername\\(currentUser\\)(?: \\+ "-(?:intro|commands)")?\\)', 'android.widget.Toast.makeText(v.getContext(), "BotFather is not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show()', 3),
-              ('Browser\\.openUrl\\(widget\\.getContext\\(\\), "https://t\\.me/BotFather"\\)', 'android.widget.Toast.makeText(widget.getContext(), "BotFather is not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show()', 1),
+              ('Browser\\.openUrl\\(v\\.getContext\\(\\), "https://splus\\.ir/BotFather\\?start=" \\+ getActiveUsername\\(currentUser\\)(?: \\+ "-(?:intro|commands)")?\\)', 'android.widget.Toast.makeText(v.getContext(), "BotFather is not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show()', 3),
+              ('Browser\\.openUrl\\(widget\\.getContext\\(\\), "https://splus\\.ir/BotFather"\\)', 'android.widget.Toast.makeText(widget.getContext(), "BotFather is not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show()', 1),
           ])
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java", [
               ('            public void onStickersGroupClick\\(long chatId\\) \\{\\n', '            public void onStickersGroupClick(long chatId) {\n                if (true) {\n                    return;\n                }\n'),
