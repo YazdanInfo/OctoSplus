@@ -5174,6 +5174,158 @@ jobs:
                   sendMessage(SendMessagesHelper.SendMessageParams.of(messageObject));
                   return true;""")
           print("ALL PATCHES APPLIED")
+          # Telegram-only sweep 2027-01-01: every reachable
+          # entry point with no SPlus request behind it,
+          # deleted. Classes and central gate stay.
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java", [
+              ('[^\\n]*new SearchResult\\(112,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(113,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(118,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(119,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(218,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(219,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(221,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(304,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(603,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(605,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(608,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(609,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(610,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(800,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(801,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(802,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(803,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(804,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(805,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(806,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(807,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(808,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(809,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(810,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(811,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(812,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(813,[^\\n]*\\n', '', 1),
+              ('[^\\n]*new SearchResult\\(122, LocaleController\\.getString\\(R\\.string\\.LinkDesktopDevice\\)[^\\n]*\\n', '', 1),
+              ('addToGroupButtonRow = rowCount\\+\\+;', 'addToGroupButtonRow = -1;', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java", [
+              ('deleteAccountRow = rowCount\\+\\+;', 'deleteAccountRow = -1;', 1),
+              ('deleteAccountDetailRow = rowCount\\+\\+;', 'deleteAccountDetailRow = -1;', 1),
+              ('contactsSuggestRow = rowCount\\+\\+;', 'contactsSuggestRow = -1;', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/PrivacyControlActivity.java", [
+              ('readPremiumRow = rowCount\\+\\+;', 'readPremiumRow = -1;', 1),
+              ('readPremiumDetailRow = rowCount\\+\\+;', 'readPremiumDetailRow = -1;', 1),
+              ('currentPlusPremium\\[0\\] = initialPlusPremium\\[0\\] = rulesType == PRIVACY_RULES_TYPE_INVITE;', 'currentPlusPremium[0] = initialPlusPremium[0] = false;', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ProxyListActivity.java", [
+              ('callsRow = rowCount\\+\\+;', 'callsRow = -1;', 1),
+              ('callsDetailRow = rowCount\\+\\+;', 'callsDetailRow = -1;', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/StickersActivity.java", [
+              ('emojiPacksRow = rowCount\\+\\+;', 'emojiPacksRow = -1;', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/WallpapersListActivity.java", [
+              ('resetSectionRow = rowCount\\+\\+;', 'resetSectionRow = -1;', 1),
+              ('resetRow = rowCount\\+\\+;', 'resetRow = -1;', 1),
+              ('resetInfoRow = rowCount\\+\\+;', 'resetInfoRow = -1;', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/SessionsActivity.java", [
+              ('qrCodeRow = rowCount\\+\\+;', 'qrCodeRow = -1;', 1),
+              ('qrCodeDividerRow = rowCount\\+\\+;', 'qrCodeDividerRow = -1;', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ChatUsersActivity.java", [
+              ('antiSpamRow = rowCount\\+\\+;', 'antiSpamRow = -1;', 1),
+              ('gigaConvertRow = rowCount\\+\\+;', 'gigaConvertRow = -1;', 1),
+              ('if \\(!ChatObject\\.isChannel\\(currentChat\\) && currentChat\\.creator \\|\\| currentChat\\.megagroup && !currentChat\\.gigagroup\\) \\{', 'if (false) {', 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ChatUsersActivity.java", [
+              ('    private boolean isNotRestrictBoostersVisible\\(\\) \\{\\n', '    private boolean isNotRestrictBoostersVisible() {\n        if (true) {\n            return false;\n        }\n'),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ChatRightsEditActivity.java", [
+              ('transferOwnerRow = rowCount\\+\\+;', 'transferOwnerRow = -1;', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java", [
+              ('if \\(\\(ChatObject\\.isChannel\\(currentChat\\) \\|\\| currentChat\\.gigagroup\\) && ChatObject\\.hasAdminRights\\(currentChat\\)\\) \\{', 'if (false) {', 1),
+              ('if \\(currentChat\\.megagroup && \\(info == null \\|\\| info\\.can_set_location\\)\\) \\{', 'if (false) {', 1),
+              ('Browser\\.openUrl\\([^;]*BotFather[^;]*\\)', 'android.widget.Toast.makeText(v.getContext(), "BotFather is not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show()', 3),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java", [
+              ('            public void onStickersGroupClick\\(long chatId\\) \\{\\n', '            public void onStickersGroupClick(long chatId) {\n                if (true) {\n                    return;\n                }\n'),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/StatisticActivity.java", [
+              ('final boolean hasMonetization = ChatObject\\.isChannelAndNotMegaGroup\\(currentChat\\) && chatFull != null && chatFull\\.can_view_revenue;', 'final boolean hasMonetization = false;', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/BoostsActivity.java", [
+              ('MessagesController\\.getInstance\\(currentAccount\\)\\.giveawayGiftsPurchaseAvailable', 'false', 3),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ChannelBoostLayout.java", [
+              ('MessagesController\\.getInstance\\(currentAccount\\)\\.giveawayGiftsPurchaseAvailable', 'false', 2),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ChatEditTypeActivity.java", [
+              ('Browser\\.openUrl\\(getContext\\(\\), "https://fragment\\.com/username/" \\+ username\\);', 'android.widget.Toast.makeText(getContext(), "Collectible usernames are not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show();', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ChangeUsernameActivity.java", [
+              ('Browser\\.openUrl\\(getContext\\(\\), "https://fragment\\.com/username/" \\+ username\\);', 'android.widget.Toast.makeText(getContext(), "Collectible usernames are not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show();', 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Adapters/DrawerLayoutAdapter.java", [
+              ('        if \\(OctoConfig\\.INSTANCE\\.drawerCalls\\.getValue\\(\\)\\) \\{\\n            items\\.add\\(new Item\\(10,[^\\n]*\\n        \\}\\n', ''),
+              ('        if \\(OctoConfig\\.INSTANCE\\.drawerTelegramFeatures\\.getValue\\(\\)\\) \\{\\n            items\\.add\\(new Item\\(13,[^\\n]*\\n        \\}\\n', ''),
+          ])
+          edit_exact("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/DrawerElementsSettingsUI.java", [
+              (' *category\\.row\\(new \\w+Row\\.\\w+RowBuilder\\(\\)\\n(?:[^\\n]*\\n){0,8}? *\\.preferenceValue\\(OctoConfig\\.INSTANCE\\.drawerCalls\\)\\n(?:[^\\n]*\\n){0,8}? *\\.build\\(\\)\\);\\n', ''),
+              (' *category\\.row\\(new \\w+Row\\.\\w+RowBuilder\\(\\)\\n(?:[^\\n]*\\n){0,8}? *\\.preferenceValue\\(OctoConfig\\.INSTANCE\\.drawerTelegramFeatures\\)\\n(?:[^\\n]*\\n){0,8}? *\\.build\\(\\)\\);\\n', ''),
+          ])
+          edit_exact("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoGeneralSettingsUI.java", [
+              (' *category\\.row\\(new \\w+Row\\.\\w+RowBuilder\\(\\)\\n(?:[^\\n]*\\n){0,8}? *\\.preferenceValue\\(OctoConfig\\.INSTANCE\\.registrationDateInProfiles\\)\\n(?:[^\\n]*\\n){0,8}? *\\.build\\(\\)\\);\\n', ''),
+              (' *\\.category\\(LocaleController\\.getString\\(R\\.string\\.ConnectionSection\\), category -> category\\.row\\(new SwitchRow\\.SwitchRowBuilder\\(\\)\\n(?:[^\\n]*\\n){0,14}? *\\.preferenceValue\\(OctoConfig\\.INSTANCE\\.forceUseIpV6\\)\\n(?:[^\\n]*\\n){0,8}? *\\.build\\(\\)\\)\\)\\n', ''),
+          ])
+          edit_exact("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoExperimentsUI.java", [
+              (' *category\\.row\\(new \\w+Row\\.\\w+RowBuilder\\(\\)\\n(?:[^\\n]*\\n){0,8}? *\\.preferenceValue\\(OctoConfig\\.INSTANCE\\.mediaInGroupCall\\)\\n(?:[^\\n]*\\n){0,8}? *\\.build\\(\\)\\);\\n', ''),
+              (' *category\\.row\\(new \\w+Row\\.\\w+RowBuilder\\(\\)\\n(?:[^\\n]*\\n){0,8}? *\\.currentValue\\(OctoConfig\\.INSTANCE\\.gcOutputType\\)\\n(?:[^\\n]*\\n){0,8}? *\\.build\\(\\)\\);\\n', ''),
+          ])
+          edit_exact("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoUpdatesUI.java", [
+              (' *\\.row\\(new SwitchRow\\.SwitchRowBuilder\\(\\)\\n(?:[^\\n]*\\n){0,8}? *\\.preferenceValue\\(OctoConfig\\.INSTANCE\\.autoCheckUpdateStatus\\)\\n(?:[^\\n]*\\n){0,8}? *\\.build\\(\\)\\)\\n', ''),
+              (' *\\.row\\(new SwitchRow\\.SwitchRowBuilder\\(\\)\\n(?:[^\\n]*\\n){0,8}? *\\.preferenceValue\\(OctoConfig\\.INSTANCE\\.preferBetaVersion\\)\\n(?:[^\\n]*\\n){0,8}? *\\.build\\(\\)\\)\\n', ''),
+              (' *\\.row\\(new SwitchRow\\.SwitchRowBuilder\\(\\)\\n(?:[^\\n]*\\n){0,8}? *\\.preferenceValue\\(OctoConfig\\.INSTANCE\\.receivePBetaUpdates\\)\\n(?:[^\\n]*\\n){0,8}? *\\.build\\(\\)\\)\\n', ''),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/Adapters/ContactsAdapter.java", [
+              ('                \\} else \\{\\n                    return 4;\\n                \\}', '                } else {\n                    return 3;\n                }', 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Adapters/ContactsAdapter.java", [
+              ('                        \\} else if \\(position == 1\\) \\{\\n                            textCell\\.setTextAndIcon\\(LocaleController\\.getString\\("NewSecretChat", R\\.string\\.NewSecretChat\\), R\\.drawable\\.msg_secret, false\\);\\n                        \\} else if \\(position == 2\\) \\{', '                        } else if (position == 1) {'),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ContactsActivity.java", [
+              ('                        \\} else if \\(row == 1\\) \\{\\n                            Bundle args = new Bundle\\(\\);\\n                            args\\.putBoolean\\(\\"onlyUsers\\", true\\);\\n                            args\\.putBoolean\\(\\"destroyAfterSelect\\", true\\);\\n                            args\\.putBoolean\\(\\"createSecretChat\\", true\\);\\n                            args\\.putBoolean\\(\\"allowBots\\", false\\);\\n                            args\\.putBoolean\\(\\"allowSelf\\", false\\);\\n                            presentFragment\\(new ContactsActivity\\(args\\), false\\);\\n                        \\} else if \\(row == 2\\) \\{', '                        } else if (row == 1) {'),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
+              ('if \\(AndroidUtilities\\.handleProxyIntent\\(this, intent\\)\\) \\{', 'if (false) {', 1),
+              ('                runImportRequest\\(exportingChatUri, documentsUrisArray\\);', '                android.widget.Toast.makeText(this, "Chat import is not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show();', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/UserSelectorBottomSheet.java", [
+              ('if \\(path\\.startsWith\\("/premium_multigift"\\)\\) \\{', 'if (false) {', 1),
+              ('if \\(url\\.startsWith\\("tg:premium_multigift"\\) \\|\\| url\\.startsWith\\("tg://premium_multigift"\\)\\) \\{', 'if (false) {', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java", [
+              ('[^\\n]*options\\.add\\(OPTION_COPY_LINK\\);\\n', '', 1),
+              ('[^\\n]*options\\.add\\(OPTION_FACT_CHECK\\);\\n', '', 1),
+              ('[^\\n]*options\\.add\\(OPTION_REPORT_AD\\);\\n', '', 1),
+              ('[^\\n]*options\\.add\\(OPTION_HIDE_SPONSORED_MESSAGE\\);\\n', '', 1),
+              ('[^\\n]*options\\.add\\(OPTION_ABOUT_REVENUE_SHARING_ADS\\);\\n', '', 1),
+              ('[^\\n]*savedChatsItem = headerItem\\.lazilyAddSubItem\\(view_as_topics,[^\\n]*\\n', '', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java", [
+              ('hasRecommendations = !channelRecommendationsAdapter\\.chats\\.isEmpty\\(\\);', 'hasRecommendations = false;', 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/TopicsFragment.java", [
+              ('boolean canReorderPins = ChatObject\\.canManageTopics\\(getCurrentChat\\(\\)\\);', 'boolean canReorderPins = false;', 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
+              ('    public TLRPC\\.messages_AvailableEffects getAvailableEffects\\(\\) \\{\\n', '    public TLRPC.messages_AvailableEffects getAvailableEffects() {\n        if (true) {\n            return null;\n        }\n'),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BaseFragment.java", [
+              ('    public INavigationLayout\\[\\] showAsSheet\\(BaseFragment fragment, BottomSheetParams params\\) \\{\\n', '    public INavigationLayout[] showAsSheet(BaseFragment fragment, BottomSheetParams params) {\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PassportActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity") || octoName.equals("TwoStepVerificationActivity") || octoName.equals("TwoStepVerificationSetupActivity") || octoName.equals("AutoDeleteMessagesActivity")) {\n                if (getParentActivity() != null) {\n                    android.widget.Toast.makeText(getParentActivity(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return null;\n            }\n        }\n'),
+          ])
           PY
 
       - name: Verify patches
@@ -5426,6 +5578,16 @@ jobs:
           grep -q "TL_messages_setTyping" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
           grep -q "TwoStepVerificationActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
           grep -q "AutoDeleteMessagesActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+          grep -q "octoName.equals(\"PremiumPreviewFragment\")" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BaseFragment.java
+          ! grep -q "new SearchResult(800," TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+          ! grep -q "new SearchResult(113," TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+          grep -q "deleteAccountRow = -1" TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
+          grep -q "antiSpamRow = -1" TMessagesProj/src/main/java/org/telegram/ui/ChatUsersActivity.java
+          grep -q "transferOwnerRow = -1" TMessagesProj/src/main/java/org/telegram/ui/ChatRightsEditActivity.java
+          ! grep -q "drawerCalls" TMessagesProj/src/main/java/org/telegram/ui/Adapters/DrawerLayoutAdapter.java
+          ! grep -q "NewSecretChat" TMessagesProj/src/main/java/org/telegram/ui/Adapters/ContactsAdapter.java
+          ! grep -q "options.add(OPTION_COPY_LINK)" TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+          ! grep -q "fragment.com/username" TMessagesProj/src/main/java/org/telegram/ui/ChangeUsernameActivity.java
           ! grep -q "SearchResult(109" TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
           ! grep -q "SearchResult(124" TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
           ! grep -q "SearchResult(125" TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java

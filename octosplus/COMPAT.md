@@ -325,3 +325,46 @@ added above, the rest need the split-file sweep before adding.
   source peer, deleteHistory and deleteFolder response casts, and
   the sponsored message UI fields need one device pass before this
   is called proven.
+
+## Telegram-only entry point sweep, 2027-01-01
+
+Yazdan order: find all similar things that do not exist in SPlus
+and are still in the app, like 2FA, auto-delete, channel appearance
+and People Nearby. Every reachable entry point below was deleted
+in the workflow YAML, 85 anchor-audited patterns against pinned
+files at a21de1c9, zero zero-matches, brace balance clean. Classes
+and the central fragment gate stay as backstop.
+
+Root bypass fixed: BaseFragment.showAsSheet never called
+presentFragment, so gated pages opened as sheets. Same class list
+now blocks in showAsSheet, except BoostsActivity and
+PaymentFormActivity, whose requests exist on SPlus.
+
+Deleted: settings search results for premium 800-813, payments
+clear, secret map/webpage, VoIP data saver and quick replies,
+proxy for calls, reset backgrounds, masks, archived masks, emoji
+packs, animated emoji, featured emoji packs, delete account TTL,
+link desktop device; privacy delete-account rows, suggest-contacts
+row, last-seen premium rows, allow-premium privacy value forced
+off; proxy-for-calls rows; emoji packs row; wallpaper reset rows;
+QR link-desktop rows; drawer Calls and Telegram Features items and
+toggles; registration date, IPv6, group-call experiment and Octo
+update toggles; New Secret Chat row in new-message list, row
+positions remapped so New Channel still works; MTProxy deep link;
+premium multigift deep link; chat history import intent; slow
+mode, anti-spam, gigagroup conversion, boosts-to-unblock slider,
+admin event log, transfer ownership, group location, group sticker
+set entry; channel monetization and giveaway purchase; Fragment
+collectible username links; BotFather links; add-bot-to-group row;
+message menu copy link, fact check, sponsored report, hide
+sponsored, revenue sharing; saved view-as-chats item; similar
+channels tab; pinned topic reorder; message effects fetch.
+
+Kept with SPlus evidence, not deleted: statistics, boosts and
+giveaway viewing, payments and gift codes, stories, folders and
+chatlists, topics core, transcription, user emoji status,
+collectible username toggle and reorder, send-as, attach-menu
+bots, mini apps, inline bots, search and contacts core, business
+work hours, peer colors as Pro. Change phone number kept pending
+probe, official app strings suggest an SPlus flow. Voices and
+noncontacts privacy rows kept, global privacy settings exist.
