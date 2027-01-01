@@ -576,6 +576,17 @@ jobs:
 
               public static class TL_conference_ConferenceCall extends TLObject {
                   public static final int constructor = 0x278e3ae9;
+                  public static TL_conference_ConferenceCall TLdeserialize(AbstractSerializedData stream, int constructor, boolean exception) {
+                      if (TL_conference_ConferenceCall.constructor != constructor) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("can't parse magic %x in TL_conference_ConferenceCall", constructor));
+                          }
+                          return null;
+                      }
+                      TL_conference_ConferenceCall result = new TL_conference_ConferenceCall();
+                      result.readParams(stream, exception);
+                      return result;
+                  }
                   public TL_conferenceCall conference;
                   public ArrayList<TL_conferenceParticipant> participants = new ArrayList<>();
                   public String participants_next_offset;
@@ -654,6 +665,17 @@ jobs:
 
               public static class TL_conferenceCreated extends TLObject {
                   public static final int constructor = 0x4c403063;
+                  public static TL_conferenceCreated TLdeserialize(AbstractSerializedData stream, int constructor, boolean exception) {
+                      if (TL_conferenceCreated.constructor != constructor) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("can't parse magic %x in TL_conferenceCreated", constructor));
+                          }
+                          return null;
+                      }
+                      TL_conferenceCreated result = new TL_conferenceCreated();
+                      result.readParams(stream, exception);
+                      return result;
+                  }
                   public String slug;
                   public void readParams(AbstractSerializedData stream, boolean exception) {
                       slug = stream.readString(exception);
@@ -665,6 +687,9 @@ jobs:
               }
 
               public static class TL_conference_createConferenceCall extends TLObject {
+                  public TLObject deserializeResponse(AbstractSerializedData stream, int constructor, boolean exception) {
+                      return TL_conferenceCreated.TLdeserialize(stream, constructor, exception);
+                  }
                   public static final int constructor = 0x350ba3bd;
                   public int flags;
                   public String version;
@@ -691,6 +716,9 @@ jobs:
               }
 
               public static class TL_conference_resolveConferenceCall extends TLObject {
+                  public TLObject deserializeResponse(AbstractSerializedData stream, int constructor, boolean exception) {
+                      return TL_conference_ConferenceCall.TLdeserialize(stream, constructor, exception);
+                  }
                   public static final int constructor = 0x3af930b4;
                   public String slug;
                   public void readParams(AbstractSerializedData stream, boolean exception) {
@@ -703,6 +731,9 @@ jobs:
               }
 
               public static class TL_conference_joinConferenceCall extends TLObject {
+                  public TLObject deserializeResponse(AbstractSerializedData stream, int constructor, boolean exception) {
+                      return Updates.TLdeserialize(stream, constructor, exception);
+                  }
                   public static final int constructor = 0x2b04c211;
                   public String version;
                   public TL_inputConferenceCall conference;
@@ -718,6 +749,9 @@ jobs:
               }
 
               public static class TL_conference_leaveConferenceCall extends TLObject {
+                  public TLObject deserializeResponse(AbstractSerializedData stream, int constructor, boolean exception) {
+                      return Updates.TLdeserialize(stream, constructor, exception);
+                  }
                   public static final int constructor = 0xe5f83a5e;
                   public TL_inputConferenceCall conference;
                   public void readParams(AbstractSerializedData stream, boolean exception) {
@@ -730,6 +764,9 @@ jobs:
               }
 
               public static class TL_conference_discardConferenceCall extends TLObject {
+                  public TLObject deserializeResponse(AbstractSerializedData stream, int constructor, boolean exception) {
+                      return Updates.TLdeserialize(stream, constructor, exception);
+                  }
                   public static final int constructor = 0x51620842;
                   public TL_inputConferenceCall conference;
                   public void readParams(AbstractSerializedData stream, boolean exception) {
@@ -3864,7 +3901,7 @@ jobs:
           # server gave, no network round trip, callbacks still run.
           edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java", [
               (r"    private void sendRequestInternal\(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken\) \{\n",
-               "    private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {\n        if (object instanceof TLRPC.TL_messages_getEmojiGroups || object instanceof TLRPC.TL_messages_getEmojiStickerGroups || object instanceof TLRPC.TL_channels_getSendAs || object instanceof TLRPC.TL_account_getReactionsNotifySettings || object instanceof TLRPC.TL_account_installTheme || object.getClass().getSimpleName().equals(\"TL_account_getChannelRestrictedStatusEmojis\")) {\n            TLRPC.TL_error octoError = new TLRPC.TL_error();\n            octoError.code = 422;\n            octoError.text = \"NOT_SUPPORTED\";\n            Utilities.stageQueue.postRunnable(() -> {\n                if (onComplete != null) {\n                    onComplete.run(null, octoError);\n                } else if (onCompleteTimestamp != null) {\n                    onCompleteTimestamp.run(null, octoError, 0);\n                }\n            });\n            return;\n        }\n"),
+               "    private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {\n        if (object instanceof TLRPC.TL_messages_getEmojiGroups || object instanceof TLRPC.TL_messages_getEmojiStickerGroups || object instanceof TLRPC.TL_channels_getSendAs || object instanceof TLRPC.TL_account_getReactionsNotifySettings || object instanceof TLRPC.TL_account_installTheme || object.getClass().getSimpleName().equals(\"TL_account_getChannelRestrictedStatusEmojis\") || object.getClass().getSimpleName().equals(\"TL_stories_getAllStories\") || object instanceof TLRPC.TL_messages_saveDraft) {\n            TLRPC.TL_error octoError = new TLRPC.TL_error();\n            octoError.code = 422;\n            octoError.text = \"NOT_SUPPORTED\";\n            Utilities.stageQueue.postRunnable(() -> {\n                if (onComplete != null) {\n                    onComplete.run(null, octoError);\n                } else if (onCompleteTimestamp != null) {\n                    onCompleteTimestamp.run(null, octoError, 0);\n                }\n            });\n            return;\n        }\n"),
           ])
           # Log pass 21:52: three more NOT_SUPPORTED fetches and a
           # missing emoji pack retry loop. Default history TTL and
