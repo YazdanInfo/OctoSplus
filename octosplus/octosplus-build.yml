@@ -4314,7 +4314,22 @@ jobs:
           # server gave, no network round trip, callbacks still run.
           edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java", [
               (r"    private void sendRequestInternal\(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken\) \{\n",
-               "    private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {\n        if (object instanceof TLRPC.TL_messages_getEmojiGroups || object instanceof TLRPC.TL_messages_getEmojiStickerGroups || object instanceof TLRPC.TL_channels_getSendAs || object instanceof TLRPC.TL_account_getReactionsNotifySettings || object instanceof TLRPC.TL_account_installTheme || object.getClass().getSimpleName().equals(\"TL_account_getChannelRestrictedStatusEmojis\") || object.getClass().getSimpleName().equals(\"TL_stories_getAllStories\") || object instanceof TLRPC.TL_messages_saveDraft) {\n            TLRPC.TL_error octoError = new TLRPC.TL_error();\n            octoError.code = 422;\n            octoError.text = \"NOT_SUPPORTED\";\n            Utilities.stageQueue.postRunnable(() -> {\n                if (onComplete != null) {\n                    onComplete.run(null, octoError);\n                } else if (onCompleteTimestamp != null) {\n                    onCompleteTimestamp.run(null, octoError, 0);\n                }\n            });\n            return;\n        }\n"),
+               "    private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {\n        if (object instanceof TLRPC.TL_messages_getEmojiGroups || object instanceof TLRPC.TL_messages_getEmojiStickerGroups || object instanceof TLRPC.TL_channels_getSendAs || object instanceof TLRPC.TL_account_getReactionsNotifySettings || object instanceof TLRPC.TL_account_installTheme || object.getClass().getSimpleName().equals(\"TL_account_getChannelRestrictedStatusEmojis\") || object instanceof TLRPC.TL_messages_saveDraft || object instanceof TLRPC.TL_help_getPromoData) {\n            TLRPC.TL_error octoError = new TLRPC.TL_error();\n            octoError.code = 422;\n            octoError.text = \"NOT_SUPPORTED\";\n            Utilities.stageQueue.postRunnable(() -> {\n                if (onComplete != null) {\n                    onComplete.run(null, octoError);\n                } else if (onCompleteTimestamp != null) {\n                    onCompleteTimestamp.run(null, octoError, 0);\n                }\n            });\n            return;\n        }\n"),
+          ])
+          # Log pass 2027-01-01: promo data is dead on
+          # SPlus, stories include_hidden is the only unsupported
+          # variant, peer photo chunk offsets fail, copy selector NPE.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/tl/TL_stories.java", [
+              (r"            flags = include_hidden ? (flags | 4) : (flags &~ 4);\n",
+               "            include_hidden = false;\n            flags = flags &~ 4;\n"),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/messenger/FileLoadOperation.java", [
+              (r"        if (currentDownloadChunkSize == 0) {\n            if (forceSmallChunk) {\n",
+               "        if (currentDownloadChunkSize == 0) {\n            if (location instanceof TLRPC.TL_inputPeerPhotoFileLocation) {\n                currentDownloadChunkSize = 1024 * 1024;\n                currentMaxDownloadRequests = 1;\n            } else if (forceSmallChunk) {\n", 1),
+          ])
+          edit("TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java", [
+              (r"                            if (Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.LOLLIPOP) {\n                                block\.copySelector\.setHotspot\(x, y\);\n                            }\n                            block\.copySelector\.setCallback\(this\);\n                            block\.copySelector\.setState\(pressedState\);\n",
+               "                            if (block.copySelector != null) {\n                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {\n                                    block.copySelector.setHotspot(x, y);\n                                }\n                                block.copySelector.setCallback(this);\n                                block.copySelector.setState(pressedState);\n                            }\n", 2),
           ])
           # Log pass 21:52: three more NOT_SUPPORTED fetches and a
           # missing emoji pack retry loop. Default history TTL and
@@ -5168,6 +5183,10 @@ jobs:
           grep -q "isClientActivated()) {" TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
           grep -q "octoSuggestedFiltersLoadTime" TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
           grep -q "octoRenameRetry" TMessagesProj/src/main/java/org/telegram/messenger/FileLoadOperation.java
+          grep -q "TL_help_getPromoData" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
+          grep -q "include_hidden = false" TMessagesProj/src/main/java/org/telegram/tgnet/tl/TL_stories.java
+          grep -q "TL_inputPeerPhotoFileLocation" TMessagesProj/src/main/java/org/telegram/messenger/FileLoadOperation.java
+          test "$(grep -c 'block.copySelector != null' TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java)" = "2"
           grep -q "resendRestrictedForward" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
           grep -q "CHAT_FORWARDS_RESTRICTED" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
           grep -q "isRestrictedForwardSource" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
