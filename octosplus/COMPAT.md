@@ -360,6 +360,14 @@ message menu copy link, fact check, sponsored report, hide
 sponsored, revenue sharing; saved view-as-chats item; similar
 channels tab; pinned topic reorder; message effects fetch.
 
+Linked discussion groups deleted 2027-01-01 by Yazdan order,
+feature does not exist on Soroush Plus: ChatEdit linked cell,
+channel profile discussion button and menu item, ChatLinkActivity
+gated centrally. Comments thread reading kept if server sends
+replies. Schema note: channels.setDiscussionGroup and
+getGroupsForDiscussion exist identical in SPlusthon, user report
+wins over schema lead.
+
 Kept with SPlus evidence, not deleted: statistics, boosts and
 giveaway viewing, payments and gift codes, stories, folders and
 chatlists, topics core, transcription, user emoji status,
