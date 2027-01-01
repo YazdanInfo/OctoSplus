@@ -5931,6 +5931,8 @@ jobs:
             if [ "$KIND" = "release" ] && [ ! -f signing.properties ]; then
               echo "No release secrets, signing release with debug key like debug build"
               DEBUG_KS="$HOME/.android/debug.keystore"
+              echo "check debug keystore exists at $DEBUG_KS"
+              ls -l "$DEBUG_KS"
               test -f "$DEBUG_KS"
               "$BT/zipalign" -f -p 4 "$OUT.apk" "$OUT-aligned.apk"
               "$BT/apksigner" sign --ks "$DEBUG_KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out "$OUT-signed.apk" "$OUT-aligned.apk"
@@ -5943,8 +5945,10 @@ jobs:
             test -f "$OUT.apkm"
             if [ "$KIND" = "release" ]; then
               echo "verify signed non-debuggable release APK"
-              "$BT/apksigner" verify --print-certs "$OUT.apk" | head -3
-              if "$BT/aapt" dump xmltree "$OUT.apk" AndroidManifest.xml | grep -q "android:debuggable.*true"; then
+              "$BT/apksigner" verify --print-certs "$OUT.apk" > "$OUT-certs.txt"
+              head -3 "$OUT-certs.txt"
+              "$BT/aapt" dump xmltree "$OUT.apk" AndroidManifest.xml > "$OUT-manifest.txt"
+              if grep -q "android:debuggable.*true" "$OUT-manifest.txt"; then
                 echo "release APK is debuggable, failing"
                 exit 1
               fi
@@ -5956,6 +5960,26 @@ jobs:
             unzip -l "$OUT.apk" | grep liblkjingle || echo "WARNING no liblkjingle in $OUT.apk"
             unzip -l "$OUT.apk" | grep -E 'lib/(x86|armeabi)' || echo "no non-arm64 native libs in $OUT.apk"
           }
+          echo "check signing setup HOME=$HOME ANDROID_USER_HOME=${ANDROID_USER_HOME:-unset} ANDROID_SDK_HOME=${ANDROID_SDK_HOME:-unset}"
+          export ANDROID_USER_HOME="$HOME/.android"
+          mkdir -p "$ANDROID_USER_HOME"
+          if [ -n "$OCTOSPLUS_KEYSTORE_BASE64" ] && [ -n "$OCTOSPLUS_STORE_PASSWORD" ] && [ -n "$OCTOSPLUS_KEY_ALIAS" ] && [ -n "$OCTOSPLUS_KEY_PASSWORD" ]; then
+            echo "Release secrets present, signing debug and release with release keystore"
+            printf '%s' "$OCTOSPLUS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/octosplus.keystore"
+            printf 'keyPath=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/octosplus.keystore" "$OCTOSPLUS_STORE_PASSWORD" "$OCTOSPLUS_KEY_ALIAS" "$OCTOSPLUS_KEY_PASSWORD" > signing.properties
+            printf 'sign.file=%s\n' "$PWD/signing.properties" >> local.properties
+            echo "check sign.file set in local.properties"
+            grep -q '^sign.file=' local.properties
+          else
+            echo "No release secrets, debug and release signed with debug key"
+            DEBUG_KS="$HOME/.android/debug.keystore"
+            if [ ! -f "$DEBUG_KS" ]; then
+              echo "check generating debug keystore at $DEBUG_KS"
+              keytool -genkeypair -keystore "$DEBUG_KS" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+            fi
+            echo "check debug keystore exists at $DEBUG_KS"
+            ls -l "$DEBUG_KS"
+          fi
           : > build.log
           build_one debug assembleDebug
           echo "Flipping logs off for release compile"
@@ -5980,13 +6004,6 @@ jobs:
           PY
           grep -q "public static boolean LOGS_ENABLED = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
           ! grep -q "FileLog::getInstance().init(logPath);" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
-          if [ -n "$OCTOSPLUS_KEYSTORE_BASE64" ] && [ -n "$OCTOSPLUS_STORE_PASSWORD" ] && [ -n "$OCTOSPLUS_KEY_ALIAS" ] && [ -n "$OCTOSPLUS_KEY_PASSWORD" ]; then
-            echo "Release secrets present, signing release with release keystore"
-            printf '%s' "$OCTOSPLUS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/octosplus.keystore"
-            printf 'keyPath=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/octosplus.keystore" "$OCTOSPLUS_STORE_PASSWORD" "$OCTOSPLUS_KEY_ALIAS" "$OCTOSPLUS_KEY_PASSWORD" > signing.properties
-          else
-            echo "No release secrets, release signed with debug key"
-          fi
           build_one release assembleRelease
           ls -lh OctoSplus*.apk OctoSplus*.apkm
 
