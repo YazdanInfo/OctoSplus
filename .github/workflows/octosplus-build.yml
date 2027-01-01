@@ -41,9 +41,14 @@ jobs:
           grep -m1 "int LAYER" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
 
       - name: Apply all OctoSplus changes
+        env:
+          OCTOSPLUS_MODE: ${{ inputs.mode }}
         run: |
           python3 - <<'PY'
-          import re, hashlib, base64, pathlib, sys
+          import re, hashlib, base64, os, pathlib, sys
+          # Debug builds record logs, release builds do not.
+          octo_logs = "false" if os.environ.get("OCTOSPLUS_MODE") == "release" else "true"
+          print("OctoSplus logs enabled:", octo_logs)
           root = pathlib.Path(".")
           def edit(path, pairs):
               p = root / path
@@ -74,8 +79,8 @@ jobs:
               (r"public static int APP_ID = \d+;", "public static int APP_ID = 1030400;", 1),
               (r'public static String APP_HASH = "[^"]*";', 'public static String APP_HASH = "6edb16cf88714a4e9a805e928c39c937";', 1),
               (r"public static boolean USE_CLOUD_STRINGS = true;", "public static boolean USE_CLOUD_STRINGS = false;", 1),
-              (r"public static boolean LOGS_ENABLED = false;", "public static boolean LOGS_ENABLED = true;", 1),
-              (r'LOGS_ENABLED = DEBUG_VERSION \|\| sharedPreferences\.getBoolean\("logsEnabled", DEBUG_VERSION\);', 'LOGS_ENABLED = true;', 1),
+              (r"public static boolean LOGS_ENABLED = false;", f"public static boolean LOGS_ENABLED = {octo_logs};", 1),
+              (r'LOGS_ENABLED = DEBUG_VERSION \|\| sharedPreferences\.getBoolean\("logsEnabled", DEBUG_VERSION\);', f'LOGS_ENABLED = {octo_logs};', 1),
               (r'public static String PLAYSTORE_APP_URL = "[^"]*";', 'public static String PLAYSTORE_APP_URL = "";', 1),
               (r'public static String HUAWEI_STORE_URL = "[^"]*";', 'public static String HUAWEI_STORE_URL = "";', 1),
               (r'public static String GOOGLE_AUTH_CLIENT_ID = "[^"]*";', 'public static String GOOGLE_AUTH_CLIENT_ID = "";', 1),
@@ -83,6 +88,13 @@ jobs:
               (r'"it\.octogram\.android"', '"io.github.yazdaninfo.octosplus"', 1),
               (r'return isStandaloneApp\(\) \? "[^"]*" : \(DEBUG_VERSION \? "[^"]*" : "[^"]*"\);', 'return "";', 1),
           ])
+          # Native tgnet logs follow the same mode. Release never
+          # enables native logging or opens the native log file,
+          # whatever logPath Java passes.
+          if octo_logs == "false":
+              edit("TMessagesProj/jni/tgnet/ConnectionsManager.cpp", [
+                  (r"    if \(!logPath\.empty\(\)\) \{\n        LOGS_ENABLED = true;\n        FileLog::getInstance\(\)\.init\(logPath\);\n    \}", "    LOGS_ENABLED = false;", 1),
+              ])
           # Package and version
           edit("gradle.properties", [
               (r"APP_PACKAGE=.*", "APP_PACKAGE=io.github.yazdaninfo.octosplus", 1),
@@ -5329,6 +5341,8 @@ jobs:
           PY
 
       - name: Verify patches
+        env:
+          OCTOSPLUS_MODE: ${{ inputs.mode }}
         run: |
           set -x
           grep -q "isInstanceCreated" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
@@ -5458,7 +5472,18 @@ jobs:
           grep -qx "APP_PACKAGE=io.github.yazdaninfo.octosplus" gradle.properties
           grep -q "public static int APP_ID = 1030400;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
           grep -q "public static boolean USE_CLOUD_STRINGS = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
-          grep -q "public static boolean LOGS_ENABLED = true;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          if [ "$OCTOSPLUS_MODE" = "release" ]; then
+            echo "verify release logs off"
+            grep -q "public static boolean LOGS_ENABLED = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+            grep -q "LOGS_ENABLED = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+            ! grep -q "LOGS_ENABLED = true;" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+            ! grep -q "FileLog::getInstance().init(logPath);" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          else
+            echo "verify debug logs on"
+            grep -q "public static boolean LOGS_ENABLED = true;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+            grep -q "LOGS_ENABLED = true;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+            grep -q "FileLog::getInstance().init(logPath);" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          fi
           grep -q '<string name="AppName">OctoSplus</string>' TMessagesProj/src/main/res/values/strings.xml
           ! grep -q "applicationIdSuffix" TMessagesProj_App/build.gradle
           grep -q '"package_name":"io.github.yazdaninfo.octosplus"' TMessagesProj_App/google-services.json
