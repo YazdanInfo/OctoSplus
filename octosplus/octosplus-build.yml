@@ -5338,7 +5338,7 @@ jobs:
           grep -q "TL_help_getPromoData" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
           grep -q "include_hidden = false" TMessagesProj/src/main/java/org/telegram/tgnet/tl/TL_stories.java
           grep -q "TL_inputPeerPhotoFileLocation" TMessagesProj/src/main/java/org/telegram/messenger/FileLoadOperation.java
-          test "$(grep -c 'block.copySelector != null' TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java)" = "2"
+          test "$(grep -c 'block.copySelector != null' TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java)" = "4"
           grep -q "resendRestrictedForward" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
           grep -q "CHAT_FORWARDS_RESTRICTED" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
           grep -q "isRestrictedForwardSource" TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
