@@ -5338,6 +5338,123 @@ jobs:
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BaseFragment.java", [
               ('    public INavigationLayout\\[\\] showAsSheet\\(BaseFragment fragment, BottomSheetParams params\\) \\{\\n', '    public INavigationLayout[] showAsSheet(BaseFragment fragment, BottomSheetParams params) {\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PassportActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity") || octoName.equals("TwoStepVerificationActivity") || octoName.equals("TwoStepVerificationSetupActivity") || octoName.equals("AutoDeleteMessagesActivity")) {\n                if (getParentActivity() != null) {\n                    android.widget.Toast.makeText(getParentActivity(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return null;\n            }\n        }\n'),
           ])
+          # Auto-join @octogramapp once per account after login or signup.
+          auto_join_java = """package org.telegram.messenger;
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+
+          import org.telegram.tgnet.ConnectionsManager;
+          import org.telegram.tgnet.TLRPC;
+
+          import java.util.HashMap;
+          import java.util.HashSet;
+
+          // OctoSplus: join the @octogramapp channel once per account, silently,
+          // the first time the app opens with a logged in account. The done flag
+          // is per user id, so leaving the channel later never rejoins, and a
+          // failed attempt retries on a later launch, not in a loop.
+          public class AutoJoinChannel {
+
+              private static final String PREFS = "octosplus_auto_join";
+              private static final String USERNAME = "octogramapp";
+              private static final long RETRY_DELAY_MS = 10 * 60 * 1000L;
+              private static final HashSet<Integer> inFlight = new HashSet<>();
+              private static final HashMap<Integer, Long> lastAttempt = new HashMap<>();
+
+              public static void check(int account) {
+                  Context context = ApplicationLoader.applicationContext;
+                  if (context == null) {
+                      return;
+                  }
+                  UserConfig userConfig = UserConfig.getInstance(account);
+                  if (!userConfig.isClientActivated()) {
+                      return;
+                  }
+                  long userId = userConfig.getClientUserId();
+                  if (userId == 0) {
+                      return;
+                  }
+                  SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                  if (prefs.getBoolean("done_" + userId, false)) {
+                      return;
+                  }
+                  synchronized (inFlight) {
+                      long now = System.currentTimeMillis();
+                      Long last = lastAttempt.get(account);
+                      if (inFlight.contains(account) || (last != null && now - last < RETRY_DELAY_MS)) {
+                          return;
+                      }
+                      inFlight.add(account);
+                      lastAttempt.put(account, now);
+                  }
+                  TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                  req.username = USERNAME;
+                  ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
+                      TLRPC.Chat channel = null;
+                      if (error == null && response instanceof TLRPC.TL_contacts_resolvedPeer) {
+                          TLRPC.TL_contacts_resolvedPeer resolved = (TLRPC.TL_contacts_resolvedPeer) response;
+                          MessagesController controller = MessagesController.getInstance(account);
+                          controller.putUsers(resolved.users, false);
+                          controller.putChats(resolved.chats, false);
+                          for (TLRPC.Chat chat : resolved.chats) {
+                              if (chat.username != null && USERNAME.equalsIgnoreCase(chat.username)) {
+                                  channel = chat;
+                                  break;
+                              }
+                          }
+                          if (channel == null && resolved.chats.size() == 1) {
+                              channel = resolved.chats.get(0);
+                          }
+                      }
+                      if (channel == null) {
+                          finish(account);
+                          return;
+                      }
+                      if (!channel.left) {
+                          markDone(context, userId);
+                          finish(account);
+                          return;
+                      }
+                      TLRPC.User self = userConfig.getCurrentUser();
+                      if (self == null) {
+                          finish(account);
+                          return;
+                      }
+                      long chatId = channel.id;
+                      MessagesController.getInstance(account).addUserToChat(chatId, self, 0, null, null, true,
+                              () -> {
+                                  markDone(context, userId);
+                                  finish(account);
+                              },
+                              joinError -> {
+                                  finish(account);
+                                  return true;
+                              });
+                  });
+              }
+
+              private static void markDone(Context context, long userId) {
+                  context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                          .edit().putBoolean("done_" + userId, true).apply();
+              }
+
+              private static void finish(int account) {
+                  synchronized (inFlight) {
+                      inFlight.remove(account);
+                  }
+              }
+          }
+          """
+          auto_join = root / "TMessagesProj/src/main/java/org/telegram/messenger/AutoJoinChannel.java"
+          auto_join.write_text(auto_join_java, encoding="utf-8")
+          print("AutoJoinChannel.java installed")
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
+              (r'import org\.telegram\.messenger\.ApplicationLoader;\n',
+               'import org.telegram.messenger.ApplicationLoader;\nimport org.telegram.messenger.AutoJoinChannel;\n'),
+              (r'    protected void onResume\(\) \{\n        super\.onResume\(\);\n        Crashlytics\.init\(\);\n',
+               '    protected void onResume() {\n        super.onResume();\n        Crashlytics.init();\n        AutoJoinChannel.check(currentAccount);\n'),
+          ])
           PY
 
       - name: Verify patches
@@ -5440,6 +5557,12 @@ jobs:
           grep -q "ClientScheduledMessages.unregister" TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
           grep -q "send_now_scheduled" TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
           grep -q "ClientScheduledMessages" TMessagesProj/src/main/AndroidManifest.xml
+          test -f TMessagesProj/src/main/java/org/telegram/messenger/AutoJoinChannel.java
+          grep -q "class AutoJoinChannel" TMessagesProj/src/main/java/org/telegram/messenger/AutoJoinChannel.java
+          grep -q "octogramapp" TMessagesProj/src/main/java/org/telegram/messenger/AutoJoinChannel.java
+          grep -q "TL_contacts_resolveUsername" TMessagesProj/src/main/java/org/telegram/messenger/AutoJoinChannel.java
+          grep -q "addUserToChat" TMessagesProj/src/main/java/org/telegram/messenger/AutoJoinChannel.java
+          grep -q "AutoJoinChannel.check(currentAccount)" TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
           grep -q "SCHEDULE_EXACT_ALARM" TMessagesProj/src/main/AndroidManifest.xml
           grep -q "SplusCallActivity" TMessagesProj/src/main/AndroidManifest.xml
           grep -q "SplusCallService" TMessagesProj/src/main/AndroidManifest.xml
