@@ -2320,10 +2320,15 @@ jobs:
               }''')
           # MessageActionRequestedPeer: SPlus ctor 0xfe77345d carries
           # one peer object, not a vector. peers still gets filled so
-          # existing UI code keeps working.
+          # existing UI code keeps working. The pinned base already
+          # has that ctor as the layer168 variant with its own case,
+          # so point that case at the splus class instead of adding
+          # a duplicate case label.
           edit_class("public static abstract class MessageAction extends TLObject {", [
+              (r"result = new TL_messageActionRequestedPeer_layer168\(\);",
+               "result = new TL_messageActionRequestedPeer_splus();"),
               (r"switch \(constructor\) \{",
-               "switch (constructor) {\n\n                case 0xfe77345d:\n\n                    result = new TL_messageActionRequestedPeer_splus();\n\n                    break;\n\n                case 0xb8257746:\n\n                    result = new TL_messageActionProtectedMessage();\n\n                    break;"),
+               "switch (constructor) {\n\n                case 0xb8257746:\n\n                    result = new TL_messageActionProtectedMessage();\n\n                    break;"),
           ])
           edit_class("public static class TL_messageActionRequestedPeer extends MessageAction {", [
               (r"public int button_id;",
@@ -2364,9 +2369,10 @@ jobs:
               }''')
           # MessageReplyStoryHeader: SPlus ctor 0x9c98bfc1 carries
           # user_id int64, not a peer object. peer is rebuilt from it.
+          # Same ctor as the pinned layer174 variant, reuse its case.
           edit_class("public static abstract class MessageReplyHeader extends TLObject {", [
-              (r"switch \(constructor\) \{",
-               "switch (constructor) {\n\n                case 0x9c98bfc1:\n\n                    result = new TL_messageReplyStoryHeader_splus();\n\n                    break;"),
+              (r"result = new TL_messageReplyStoryHeader_layer174\(\);",
+               "result = new TL_messageReplyStoryHeader_splus();"),
           ])
           edit_class("public static class TL_messageReplyStoryHeader extends MessageReplyHeader {", [
               (r"public static final int constructor = 0xe5af939;",
@@ -2388,10 +2394,11 @@ jobs:
                   }
               }''')
           # KeyboardButtonRequestPeer: SPlus ctor 0x0d0b468c has no
-          # max_quantity tail.
+          # max_quantity tail. Same ctor as the pinned layer168
+          # variant (spelled 0xd0b468c there), reuse its case.
           edit_class("public static abstract class KeyboardButton extends TLObject {", [
-              (r"switch \(constructor\) \{",
-               "switch (constructor) {\n\n                case 0x0d0b468c:\n\n                    result = new TL_keyboardButtonRequestPeer_splus();\n\n                    break;"),
+              (r"result = new TL_keyboardButtonRequestPeer_layer168\(\);",
+               "result = new TL_keyboardButtonRequestPeer_splus();"),
           ])
           insert_after_class("public static class TL_keyboardButtonRequestPeer extends KeyboardButton {", '''    public static class TL_keyboardButtonRequestPeer_splus extends TL_keyboardButtonRequestPeer {
                   public static final int constructor = 0x0d0b468c;
@@ -3230,6 +3237,7 @@ jobs:
           import io.livekit.android.LiveKit
           import io.livekit.android.audio.AudioSwitchHandler
           import io.livekit.android.events.RoomEvent
+          import io.livekit.android.events.collect
           import io.livekit.android.room.Room
           import io.livekit.android.room.track.Track
           import io.livekit.android.room.track.VideoTrack
@@ -3503,7 +3511,14 @@ jobs:
 
               private fun applySpeaker() {
                   val handler = room?.audioHandler as? AudioSwitchHandler ?: return
-                  handler.selectDevice(if (speakerOn) AudioDevice.Speakerphone() else AudioDevice.Earpiece())
+                  // AudioDevice subclasses have internal constructors,
+                  // pick the live instance from the available list.
+                  val device = handler.availableAudioDevices.firstOrNull {
+                      if (speakerOn) it is AudioDevice.Speakerphone else it is AudioDevice.Earpiece
+                  }
+                  if (device != null) {
+                      handler.selectDevice(device)
+                  }
               }
 
               private fun toggleSpeaker() {
@@ -4404,6 +4419,13 @@ jobs:
             grep -q "class $cls" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing parser class $cls"; exit 1; }
           done
           ! grep -Eq "0x405fef0d|0xffa0a496|0x5881323a|0x160544ca" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          ! grep -Eq "case 0xfe77345d:|case 0x9c98bfc1:|case 0x0d0b468c:" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "result = new TL_messageActionRequestedPeer_splus" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "result = new TL_messageReplyStoryHeader_splus" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          grep -q "result = new TL_keyboardButtonRequestPeer_splus" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          ! grep -q "AudioDevice.Speakerphone()" TMessagesProj/src/main/java/org/telegram/ui/SplusCallActivity.kt
+          ! grep -q "AudioDevice.Earpiece()" TMessagesProj/src/main/java/org/telegram/ui/SplusCallActivity.kt
+          grep -q "import io.livekit.android.events.collect" TMessagesProj/src/main/java/org/telegram/ui/SplusCallActivity.kt
           for ctor in 0xe547869b 0xee22b9a8 0xf7bc68ba 0x456e8987 0x4bc6589a 0xfeb16771 0xb1f2061f 0xad8c9a23 0xe39a8f03 0x3ef1a9bf 0xf2f2330a 0x42c6978f 0xefea3803 0x53577479 0x48cdc6d8 0x0a4314f5 0x9738bb15 0x88bf9319 0x3dcd7a87 0x441a1ec2 0x7fb3ddc0 0x633a65a0 0x92eadf91; do
             grep -q "$ctor" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java || { echo "missing sweep constructor $ctor"; exit 1; }
           done
