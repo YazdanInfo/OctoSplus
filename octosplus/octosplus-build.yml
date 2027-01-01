@@ -5468,8 +5468,8 @@ jobs:
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
               (r'import org\.telegram\.messenger\.ApplicationLoader;\n',
                'import org.telegram.messenger.ApplicationLoader;\nimport org.telegram.messenger.AutoJoinChannel;\n'),
-              (r'    protected void onResume\(\) \{\n        super\.onResume\(\);\n        Crashlytics\.init\(\);\n',
-               '    protected void onResume() {\n        super.onResume();\n        Crashlytics.init();\n        AutoJoinChannel.check(currentAccount);\n'),
+              (r'    protected void onResume\(\) \{\n        super\.onResume\(\);\n        org\.telegram\.ui\.Components\.voip\.VoIPHelper\.checkSplusActiveCalls\(this, AccountInstance\.getInstance\(UserConfig\.selectedAccount\)\);\n        Crashlytics\.init\(\);\n',
+               '    protected void onResume() {\n        super.onResume();\n        org.telegram.ui.Components.voip.VoIPHelper.checkSplusActiveCalls(this, AccountInstance.getInstance(UserConfig.selectedAccount));\n        Crashlytics.init();\n        AutoJoinChannel.check(currentAccount);\n'),
           ])
           PY
 
