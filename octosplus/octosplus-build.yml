@@ -4159,6 +4159,32 @@ jobs:
               (r'Uri\.parse\(String\.format\("https://translations\.%s", OctoUtils\.getDomain\(\)\)\)',
                'Uri.parse("https://github.com/YazdanInfo/OctoSplus")', 1),
           ])
+          # Credits in OctoSplus settings info area: creator,
+          # channel and repo, all tappable. Yazdan order.
+          edit("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoMainSettingsUI.java", [
+              (r"                \.row\(new FooterRow\.FooterRowBuilder\(\)\.title\(footer\)\.build\(\)\)",
+               "                .category(\"OctoSplus\", category -> {\n"
+               "                    category.row(new TextIconRow.TextIconRowBuilder()\n"
+               "                            .onClick(() -> fragment.getParentActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(\"https://splus.ir/yazdaninfo\"))))\n"
+               "                            .value(\"@yazdaninfo\")\n"
+               "                            .icon(R.drawable.msg_contacts)\n"
+               "                            .title(\"Creator\")\n"
+               "                            .build());\n"
+               "                    category.row(new TextIconRow.TextIconRowBuilder()\n"
+               "                            .onClick(() -> fragment.getParentActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(\"https://splus.ir/octogramapp\"))))\n"
+               "                            .value(\"@octogramapp\")\n"
+               "                            .icon(R.drawable.msg_channel)\n"
+               "                            .title(\"Channel\")\n"
+               "                            .build());\n"
+               "                    category.row(new TextIconRow.TextIconRowBuilder()\n"
+               "                            .onClick(() -> fragment.getParentActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(\"https://github.com/YazdanInfo/OctoSplus\"))))\n"
+               "                            .value(\"github.com/YazdanInfo/OctoSplus\")\n"
+               "                            .icon(R.drawable.outline_source_white_28)\n"
+               "                            .title(\"Source code\")\n"
+               "                            .build());\n"
+               "                })\n"
+               "                .row(new FooterRow.FooterRowBuilder().title(footer).build())", 1),
+          ])
           # Datacenter web button opened OctoGram.me/dcstatus.
           edit("TMessagesProj/src/main/java/it/octogram/android/preferences/ui/DatacenterHeader.java", [
               (r"        addView\(buttonTextView, LayoutHelper\.createLinear\(LayoutHelper\.MATCH_PARENT, 48, Gravity\.BOTTOM, 16, 15, 16, 16\)\);",
@@ -4640,6 +4666,11 @@ jobs:
           ! grep -q "raw.githubusercontent.com/OctoGramApp" TMessagesProj/src/main/java/it/octogram/android/utils/LanguageController.java || grep -q "loadRemoteLanguageFromCache" TMessagesProj/src/main/java/it/octogram/android/utils/LanguageController.java
           grep -q "YazdanInfo/OctoSplus/issues/new" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/CrashesActivity.java
           ! grep -q "translations.%s" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoMainSettingsUI.java
+          grep -q "splus.ir/yazdaninfo" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoMainSettingsUI.java
+          grep -q "@yazdaninfo" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoMainSettingsUI.java
+          grep -q "splus.ir/octogramapp" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoMainSettingsUI.java
+          grep -q "@octogramapp" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoMainSettingsUI.java
+          grep -q "github.com/YazdanInfo/OctoSplus" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/OctoMainSettingsUI.java
           grep -q "buttonTextView.setVisibility(android.view.View.GONE)" TMessagesProj/src/main/java/it/octogram/android/preferences/ui/DatacenterHeader.java
           grep -q "Soroush Plus datacenter status" TMessagesProj/src/main/res/values/strings_octo.xml
           grep -q "paymentsClearRow = -1" TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
