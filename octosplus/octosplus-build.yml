@@ -3199,13 +3199,13 @@ jobs:
                       if (activity == null || activity.isFinishing()) {
                           return;
                       }
-                      String name = conference.name != null && !conference.name.isEmpty() ? conference.name : "Soroush Plus call";
+                      String name = conference.name != null && !conference.name.isEmpty() ? conference.name : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusCall);
                       AlertDialog splusRingingDialog = new AlertDialog.Builder(activity)
-                              .setTitle("Incoming Soroush Plus call")
-                              .setMessage(name + " is calling")
-                              .setPositiveButton("Accept", (dialog, which) ->
+                              .setTitle(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusIncomingCall))
+                              .setMessage(name + " " + org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusIsCalling))
+                              .setPositiveButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusAccept), (dialog, which) ->
                                       joinSplusConference(activity, AccountInstance.getInstance(account), conference.slug, name, true))
-                              .setNegativeButton("Decline", (dialog, which) -> {
+                              .setNegativeButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusDecline), (dialog, which) -> {
                                   TLRPC.TL_conference_leaveConferenceCall leave = new TLRPC.TL_conference_leaveConferenceCall();
                                   leave.conference = new TLRPC.TL_inputConferenceCall();
                                   leave.conference.id = conference.id;
@@ -3246,12 +3246,12 @@ jobs:
                   req.name = title;
                   ConnectionsManager.getInstance(accountInstance.getCurrentAccount()).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                       if (error != null || !(response instanceof TLRPC.TL_conferenceCreated)) {
-                          Toast.makeText(activity, error != null ? error.text : "Could not create Soroush Plus call", Toast.LENGTH_LONG).show();
+                          Toast.makeText(activity, error != null ? error.text : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusCallCreateFailed), Toast.LENGTH_LONG).show();
                           return;
                       }
                       String slug = ((TLRPC.TL_conferenceCreated) response).slug;
                       if (slug == null || slug.isEmpty()) {
-                          Toast.makeText(activity, "Could not create Soroush Plus call", Toast.LENGTH_LONG).show();
+                          Toast.makeText(activity, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusCallCreateFailed), Toast.LENGTH_LONG).show();
                           return;
                       }
                       joinSplusConference(activity, accountInstance, slug, title, video);
@@ -3281,10 +3281,10 @@ jobs:
                       return;
                   }
                   if (!UserConfig.getInstance(accountInstance.getCurrentAccount()).isClientActivated()) {
-                      Toast.makeText(activity, "Log in first to join this call", Toast.LENGTH_LONG).show();
+                      Toast.makeText(activity, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusCallLoginFirst), Toast.LENGTH_LONG).show();
                       return;
                   }
-                  joinSplusConference(activity, accountInstance, cleanSlug, "Soroush Plus call", true);
+                  joinSplusConference(activity, accountInstance, cleanSlug, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusCall), true);
               }
 
               private static void showSplusMeetFallback(Activity activity, String slug, String message) {
@@ -3342,7 +3342,7 @@ jobs:
                           intent.putExtra("conference_id", conference.id);
                           intent.putExtra("access_hash", conference.access_hash);
                           intent.putExtra("account", account);
-                          intent.putExtra("title", title != null ? title : "Soroush Plus call");
+                          intent.putExtra("title", title != null ? title : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusCall));
                           intent.putExtra("video", video);
                           activity.startActivity(intent);
                       }));
@@ -3457,6 +3457,8 @@ jobs:
           import kotlinx.coroutines.launch
           import livekit.org.webrtc.RendererCommon
           import livekit.org.webrtc.SurfaceViewRenderer
+          import org.telegram.messenger.LocaleController
+          import org.telegram.messenger.R
           import org.telegram.tgnet.ConnectionsManager
           import org.telegram.tgnet.TLRPC
 
@@ -3499,7 +3501,7 @@ jobs:
                   if (needed.isEmpty()) {
                       startCall()
                   } else {
-                      statusView.text = "Waiting for permission"
+                      statusView.text = LocaleController.getString(R.string.OctoSplusCallWaitingPermission)
                       ActivityCompat.requestPermissions(this, needed.toTypedArray(), 41)
                   }
               }
@@ -3515,7 +3517,7 @@ jobs:
                   if (requestCode != 41) return
                   val micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                   if (!micGranted) {
-                      Toast.makeText(this, "Microphone permission is needed for calls", Toast.LENGTH_LONG).show()
+                      Toast.makeText(this, LocaleController.getString(R.string.OctoSplusCallMicNeeded), Toast.LENGTH_LONG).show()
                       finish()
                       return
                   }
@@ -3541,7 +3543,7 @@ jobs:
                   statusView = TextView(this)
                   statusView.setTextColor(Color.WHITE)
                   statusView.textSize = 17f
-                  statusView.text = intent.getStringExtra("title") ?: "Soroush Plus call"
+                  statusView.text = intent.getStringExtra("title") ?: LocaleController.getString(R.string.OctoSplusCall)
                   val statusParams = FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                   statusParams.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -3550,10 +3552,10 @@ jobs:
                   val controls = LinearLayout(this)
                   controls.orientation = LinearLayout.HORIZONTAL
                   controls.gravity = Gravity.CENTER
-                  muteButton = controlButton("Mute") { toggleMic() }
-                  cameraButton = controlButton("Camera") { toggleCamera() }
-                  speakerButton = controlButton("Speaker") { toggleSpeaker() }
-                  val leaveButton = controlButton("Leave") { leaveCall() }
+                  muteButton = controlButton(LocaleController.getString(R.string.OctoSplusCallMute)) { toggleMic() }
+                  cameraButton = controlButton(LocaleController.getString(R.string.OctoSplusCallCamera)) { toggleCamera() }
+                  speakerButton = controlButton(LocaleController.getString(R.string.OctoSplusCallSpeaker)) { toggleSpeaker() }
+                  val leaveButton = controlButton(LocaleController.getString(R.string.OctoSplusCallLeave)) { leaveCall() }
                   controls.addView(muteButton)
                   controls.addView(cameraButton)
                   controls.addView(speakerButton)
@@ -3578,9 +3580,9 @@ jobs:
 
               private fun refreshButtons() {
                   if (!::muteButton.isInitialized) return
-                  muteButton.text = if (micOn) "Mute" else "Unmute"
-                  cameraButton.text = if (cameraOn) "Camera off" else "Camera on"
-                  speakerButton.text = if (speakerOn) "Earpiece" else "Speaker"
+                  muteButton.text = if (micOn) LocaleController.getString(R.string.OctoSplusCallMute) else LocaleController.getString(R.string.OctoSplusCallUnmute)
+                  cameraButton.text = if (cameraOn) LocaleController.getString(R.string.OctoSplusCallCameraOff) else LocaleController.getString(R.string.OctoSplusCallCameraOn)
+                  speakerButton.text = if (speakerOn) LocaleController.getString(R.string.OctoSplusCallEarpiece) else LocaleController.getString(R.string.OctoSplusCallSpeaker)
                   if (::localRenderer.isInitialized) {
                       localRenderer.visibility = if (cameraOn) View.VISIBLE else View.GONE
                   }
@@ -3592,11 +3594,11 @@ jobs:
                   val url = intent.getStringExtra("url")
                   val token = intent.getStringExtra("token")
                   if (url.isNullOrEmpty() || token.isNullOrEmpty()) {
-                      showMeetFallback("Missing call connection")
+                      showMeetFallback(LocaleController.getString(R.string.OctoSplusCallMissingConnection))
                       return
                   }
                   val serviceIntent = Intent(this, SplusCallService::class.java)
-                  serviceIntent.putExtra("title", intent.getStringExtra("title") ?: "Soroush Plus call")
+                  serviceIntent.putExtra("title", intent.getStringExtra("title") ?: LocaleController.getString(R.string.OctoSplusCall))
                   serviceIntent.putExtra("video", cameraOn)
                   try {
                       ContextCompat.startForegroundService(this, serviceIntent)
@@ -3614,7 +3616,7 @@ jobs:
                   scope.launch {
                       launch { collectEvents(newRoom) }
                       try {
-                          statusView.text = "Connecting"
+                          statusView.text = LocaleController.getString(R.string.OctoSplusCallConnecting)
                           newRoom.connect(url, token)
                           newRoom.localParticipant.setMicrophoneEnabled(true)
                           if (cameraOn) {
@@ -3622,7 +3624,7 @@ jobs:
                               attachLocalTrack(newRoom)
                           }
                           applySpeaker()
-                          statusView.text = intent.getStringExtra("title") ?: "In call"
+                          statusView.text = intent.getStringExtra("title") ?: LocaleController.getString(R.string.OctoSplusCallInCall)
                       } catch (e: Exception) {
                           if (!leaving) {
                               showMeetFallback("Could not join call: " + e.message)
@@ -3655,20 +3657,20 @@ jobs:
                               }
                           }
                           is RoomEvent.ParticipantConnected -> {
-                              statusView.text = "In call"
+                              statusView.text = LocaleController.getString(R.string.OctoSplusCallInCall)
                           }
                           is RoomEvent.ParticipantDisconnected -> {
-                              statusView.text = "Waiting for others"
+                              statusView.text = LocaleController.getString(R.string.OctoSplusCallWaitingOthers)
                           }
                           is RoomEvent.Disconnected -> {
                               if (!leaving && !fallbackShown) {
-                                  Toast.makeText(this, "Call disconnected", Toast.LENGTH_LONG).show()
+                                  Toast.makeText(this, LocaleController.getString(R.string.OctoSplusCallDisconnected), Toast.LENGTH_LONG).show()
                                   leaveCall()
                               }
                           }
                           is RoomEvent.FailedToConnect -> {
                               if (!leaving) {
-                                  showMeetFallback("Could not join call")
+                                  showMeetFallback(LocaleController.getString(R.string.OctoSplusCallJoinFailed))
                               }
                           }
                           else -> {}
@@ -3785,7 +3787,7 @@ jobs:
               override fun onBind(intent: Intent?): IBinder? = null
 
               override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-                  val title = intent?.getStringExtra("title") ?: "Soroush Plus call"
+                  val title = intent?.getStringExtra("title") ?: LocaleController.getString(R.string.OctoSplusCall)
                   val video = intent?.getBooleanExtra("video", false) ?: false
                   val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                   if (Build.VERSION.SDK_INT >= 26) {
@@ -3806,7 +3808,7 @@ jobs:
                   }
                   val notification = builder
                       .setContentTitle(title)
-                      .setContentText("Call in progress")
+                      .setContentText(LocaleController.getString(R.string.OctoSplusCallInProgress))
                       .setSmallIcon(android.R.drawable.sym_call_outgoing)
                       .setContentIntent(pending)
                       .setOngoing(true)
@@ -4079,7 +4081,7 @@ jobs:
                "        actionMode.setItemVisibility(share, View.GONE);\n        if (chatMode == MODE_SCHEDULED) {\n            actionModeViews.add(actionMode.addItemWithWidth(send_now_scheduled, R.drawable.msg_send, AndroidUtilities.dp(54), LocaleController.getString(R.string.OctoSplusSendNow)));\n        }", 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java", [
-              (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity") || octoName.equals("TwoStepVerificationActivity") || octoName.equals("TwoStepVerificationSetupActivity") || octoName.equals("AutoDeleteMessagesActivity") || octoName.equals("ChatLinkActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.Toast.makeText(fragment.getContext(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
+              (r'    public boolean presentFragment\(NavigationParams params\) \{\n        BaseFragment fragment = params\.fragment;', '    public boolean presentFragment(NavigationParams params) {\n        BaseFragment fragment = params.fragment;\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PaymentFormActivity") || octoName.equals("PassportActivity") || octoName.equals("BoostsActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity") || octoName.equals("TwoStepVerificationActivity") || octoName.equals("TwoStepVerificationSetupActivity") || octoName.equals("AutoDeleteMessagesActivity") || octoName.equals("ChatLinkActivity")) {\n                if (fragment.getContext() != null) {\n                    android.widget.android.widget.Toast.makeText(fragment.getContext(), org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusNotAvailable), android.widget.Toast.LENGTH_LONG).show();\n                }\n                return false;\n            }\n            if (octoName.equals("ContactsActivity") && fragment.getArguments() != null && fragment.getArguments().getBoolean("createSecretChat", false)) {\n                return false;\n            }\n        }', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/bots/BotWebViewContainer.java", [
               (r'            webView\.addJavascriptInterface\(new WebViewProxy\(\), "TelegramWebviewProxy"\);', '            webView.addJavascriptInterface(new WebViewProxy(), "TelegramWebviewProxy");\n            webView.addJavascriptInterface(new WebViewProxy(), "SoroushWebviewProxy");', 1),
@@ -5209,8 +5211,14 @@ jobs:
               (r"-dontwarn com\.google\.j2objc\.annotations\.Weak\n?",
                "-dontwarn com.google.j2objc.annotations.Weak\n"
                "# OctoSplus release keeps\n"
-               "-keepnames class org.telegram.ui.**Activity\n"
-               "-keepnames class org.telegram.ui.**Fragment\n"
+               "-keepnames class org.telegram.**\n"
+               "-keepnames class it.octogram.**\n"
+               "-keep class org.telegram.tgnet.** { *; }\n"
+               "-keepclasseswithmembernames class * { native <methods>; }\n"
+               "-keep class com.google.protobuf.** { *; }\n"
+               "-keep class livekit.** { *; }\n"
+               "-keepclassmembers enum * { public static **[] values(); public static ** valueOf(java.lang.String); }\n"
+               "-keepclassmembers class * implements java.io.Serializable { static final long serialVersionUID; private static final java.io.ObjectStreamField[] serialPersistentFields; !static !transient <fields>; private void writeObject(java.io.ObjectOutputStream); private void readObject(java.io.ObjectInputStream); java.lang.Object writeReplace(); java.lang.Object readResolve(); }\n"
                "-keep class io.livekit.android.** { *; }\n"
                "-keep class livekit.org.webrtc.** { *; }\n"
                "-keep class com.twilio.audioswitch.** { *; }\n"
@@ -5218,7 +5226,9 @@ jobs:
                "-keepclassmembers class * implements android.os.Parcelable {\n"
                "    public static final android.os.Parcelable$Creator CREATOR;\n"
                "}\n"
-               "-keepattributes *Annotation*\n"),
+               "-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod\n"
+               "-keep class kotlin.Metadata { *; }\n"
+               "-dontwarn kotlin.**\n"),
           ])
           keep_xml = root / "TMessagesProj/src/main/res/raw/keep.xml"
           keep_xml.parent.mkdir(parents=True, exist_ok=True)
@@ -5226,7 +5236,8 @@ jobs:
               '<?xml version="1.0" encoding="utf-8"?>\n'
               '<resources xmlns:tools="http://schemas.android.com/tools" '
               'tools:keep="@string/*_zero,@string/*_one,@string/*_two,'
-              '@string/*_few,@string/*_many,@string/*_other" />\n',
+              '@string/*_few,@string/*_many,@string/*_other,'
+              '@string/OctoSplus*,@raw/*,@xml/*" />\n',
               encoding="utf-8")
           print("OctoSplus release keeps installed")
           # Persian built-in: values-fa core strings, English defaults
@@ -5253,6 +5264,34 @@ jobs:
               "OctoSplusSendNow": "Send now",
               "OctoSplusPurchasePro": "Purchase Pro",
               "OctoSplusProColorsMessage": "Name and profile colors need Soroush Plus Pro on this account.",
+              "OctoSplusCall": "Soroush Plus call",
+              "OctoSplusIncomingCall": "Incoming Soroush Plus call",
+              "OctoSplusIsCalling": "is calling",
+              "OctoSplusAccept": "Accept",
+              "OctoSplusDecline": "Decline",
+              "OctoSplusCallCreateFailed": "Could not create Soroush Plus call",
+              "OctoSplusCallLoginFirst": "Log in first to join this call",
+              "OctoSplusCallWaitingPermission": "Waiting for permission",
+              "OctoSplusCallMicNeeded": "Microphone permission is needed for calls",
+              "OctoSplusCallMute": "Mute",
+              "OctoSplusCallUnmute": "Unmute",
+              "OctoSplusCallCamera": "Camera",
+              "OctoSplusCallCameraOn": "Camera on",
+              "OctoSplusCallCameraOff": "Camera off",
+              "OctoSplusCallSpeaker": "Speaker",
+              "OctoSplusCallEarpiece": "Earpiece",
+              "OctoSplusCallLeave": "Leave",
+              "OctoSplusCallConnecting": "Connecting",
+              "OctoSplusCallInCall": "In call",
+              "OctoSplusCallWaitingOthers": "Waiting for others",
+              "OctoSplusCallDisconnected": "Call disconnected",
+              "OctoSplusCallJoinFailed": "Could not join call",
+              "OctoSplusCallMissingConnection": "Missing call connection",
+              "OctoSplusCallInProgress": "Call in progress",
+              "OctoSplusNotAvailable": "Not available on Soroush Plus in OctoSplus yet.",
+              "OctoSplusBotFatherUnavailable": "BotFather is not available on Soroush Plus.",
+              "OctoSplusCollectibleUnavailable": "Collectible usernames are not available on Soroush Plus.",
+              "OctoSplusImportUnavailable": "Chat import is not available on Soroush Plus.",
           }
           octo_path = root / "TMessagesProj/src/main/res/values/strings_octo.xml"
           octo_text = octo_path.read_text(encoding="utf-8")
@@ -5340,8 +5379,8 @@ jobs:
           edit("TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java", [
               ('if \\(\\(ChatObject\\.isChannel\\(currentChat\\) \\|\\| currentChat\\.gigagroup\\) && ChatObject\\.hasAdminRights\\(currentChat\\)\\) \\{', 'if (false) {', 1),
               ('if \\(currentChat\\.megagroup && \\(info == null \\|\\| info\\.can_set_location\\)\\) \\{', 'if (false) {', 1),
-              ('Browser\\.openUrl\\(v\\.getContext\\(\\), "https://splus\\.ir/BotFather\\?start=" \\+ getActiveUsername\\(currentUser\\)(?: \\+ "-(?:intro|commands)")?\\)', 'android.widget.Toast.makeText(v.getContext(), "BotFather is not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show()', 3),
-              ('Browser\\.openUrl\\(widget\\.getContext\\(\\), "https://splus\\.ir/BotFather"\\)', 'android.widget.Toast.makeText(widget.getContext(), "BotFather is not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show()', 1),
+              ('Browser\\.openUrl\\(v\\.getContext\\(\\), "https://splus\\.ir/BotFather\\?start=" \\+ getActiveUsername\\(currentUser\\)(?: \\+ "-(?:intro|commands)")?\\)', 'android.widget.Toast.makeText(v.getContext(), org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusBotFatherUnavailable), android.widget.Toast.LENGTH_LONG).show()', 3),
+              ('Browser\\.openUrl\\(widget\\.getContext\\(\\), "https://splus\\.ir/BotFather"\\)', 'android.widget.Toast.makeText(widget.getContext(), org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusBotFatherUnavailable), android.widget.Toast.LENGTH_LONG).show()', 1),
           ])
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java", [
               ('            public void onStickersGroupClick\\(long chatId\\) \\{\\n', '            public void onStickersGroupClick(long chatId) {\n                if (true) {\n                    return;\n                }\n'),
@@ -5356,10 +5395,10 @@ jobs:
               ('MessagesController\\.getInstance\\(currentAccount\\)\\.giveawayGiftsPurchaseAvailable', 'false', 2),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ChatEditTypeActivity.java", [
-              ('Browser\\.openUrl\\(getContext\\(\\), "https://fragment\\.com/username/" \\+ username\\);', 'android.widget.Toast.makeText(getContext(), "Collectible usernames are not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show();', 1),
+              ('Browser\\.openUrl\\(getContext\\(\\), "https://fragment\\.com/username/" \\+ username\\);', 'android.widget.Toast.makeText(getContext(), org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusCollectibleUnavailable), android.widget.Toast.LENGTH_LONG).show();', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/ChangeUsernameActivity.java", [
-              ('Browser\\.openUrl\\(getContext\\(\\), "https://fragment\\.com/username/" \\+ username\\);', 'android.widget.Toast.makeText(getContext(), "Collectible usernames are not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show();', 1),
+              ('Browser\\.openUrl\\(getContext\\(\\), "https://fragment\\.com/username/" \\+ username\\);', 'android.widget.Toast.makeText(getContext(), org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusCollectibleUnavailable), android.widget.Toast.LENGTH_LONG).show();', 1),
           ])
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Adapters/DrawerLayoutAdapter.java", [
               ('        if \\(OctoConfig\\.INSTANCE\\.drawerCalls\\.getValue\\(\\)\\) \\{\\n            items\\.add\\(new Item\\(10,[^\\n]*\\n        \\}\\n', ''),
@@ -5393,7 +5432,7 @@ jobs:
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
               ('if \\(AndroidUtilities\\.handleProxyIntent\\(this, intent\\)\\) \\{', 'if (false) {', 1),
-              ('                runImportRequest\\(exportingChatUri, documentsUrisArray\\);', '                android.widget.Toast.makeText(this, "Chat import is not available on Soroush Plus.", android.widget.Toast.LENGTH_LONG).show();', 1),
+              ('                runImportRequest\\(exportingChatUri, documentsUrisArray\\);', '                android.widget.Toast.makeText(this, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusImportUnavailable), android.widget.Toast.LENGTH_LONG).show();', 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/UserSelectorBottomSheet.java", [
               ('if \\(path\\.startsWith\\("/premium_multigift"\\)\\) \\{', 'if (false) {', 1),
@@ -5417,7 +5456,7 @@ jobs:
               ('    public TLRPC\\.messages_AvailableEffects getAvailableEffects\\(\\) \\{\\n', '    public TLRPC.messages_AvailableEffects getAvailableEffects() {\n        if (true) {\n            return null;\n        }\n'),
           ])
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BaseFragment.java", [
-              ('    public INavigationLayout\\[\\] showAsSheet\\(BaseFragment fragment, BottomSheetParams params\\) \\{\\n', '    public INavigationLayout[] showAsSheet(BaseFragment fragment, BottomSheetParams params) {\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PassportActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity") || octoName.equals("TwoStepVerificationActivity") || octoName.equals("TwoStepVerificationSetupActivity") || octoName.equals("AutoDeleteMessagesActivity") || octoName.equals("ChatLinkActivity")) {\n                if (getParentActivity() != null) {\n                    android.widget.Toast.makeText(getParentActivity(), "Not available on Soroush Plus in OctoSplus yet.", android.widget.Toast.LENGTH_LONG).show();\n                }\n                return null;\n            }\n        }\n'),
+              ('    public INavigationLayout\\[\\] showAsSheet\\(BaseFragment fragment, BottomSheetParams params\\) \\{\\n', '    public INavigationLayout[] showAsSheet(BaseFragment fragment, BottomSheetParams params) {\n        if (fragment != null) {\n            String octoName = fragment.getClass().getSimpleName();\n            if (octoName.equals("PremiumPreviewFragment") || octoName.equals("StarsIntroActivity") || octoName.equals("PeopleNearbyActivity") || octoName.equals("PassportActivity") || octoName.equals("CallLogActivity") || octoName.equals("QuickRepliesSettingsActivity") || octoName.equals("BusinessIntroActivity") || octoName.equals("AwayMessagesActivity") || octoName.equals("GreetMessagesActivity") || octoName.equals("ChatbotsActivity") || octoName.equals("BusinessLinksActivity") || octoName.equals("OpeningHoursActivity") || octoName.equals("GroupCallActivity") || octoName.equals("VoIPFragment") || octoName.equals("TestActivity") || octoName.equals("ChannelColorActivity") || octoName.equals("GroupColorActivity") || octoName.equals("TwoStepVerificationActivity") || octoName.equals("TwoStepVerificationSetupActivity") || octoName.equals("AutoDeleteMessagesActivity") || octoName.equals("ChatLinkActivity")) {\n                if (getParentActivity() != null) {\n                    android.widget.android.widget.Toast.makeText(getParentActivity(), org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OctoSplusNotAvailable), android.widget.Toast.LENGTH_LONG).show();\n                }\n                return null;\n            }\n        }\n'),
           ])
           # Linked discussion groups do not exist on Soroush
           # Plus, Yazdan 2027-01-01. Delete the entry points:
@@ -5693,7 +5732,13 @@ jobs:
           grep -q "public static boolean USE_CLOUD_STRINGS = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
           echo "verify full release app"
           grep -q "minifyEnabled true" TMessagesProj_App/build.gradle
-          grep -q "keepnames class org.telegram.ui" TMessagesProj/proguard-rules.pro
+          grep -q "keepnames class org.telegram.\*\*" TMessagesProj/proguard-rules.pro
+          grep -q "keepnames class it.octogram" TMessagesProj/proguard-rules.pro
+          grep -q "native <methods>" TMessagesProj/proguard-rules.pro
+          grep -q "com.google.protobuf" TMessagesProj/proguard-rules.pro
+          grep -q "OctoSplusIncomingCall" TMessagesProj/src/main/res/values/strings_octo.xml
+          grep -q "OctoSplusIncomingCall" TMessagesProj/src/main/res/values-fa/strings.xml
+          grep -q "@raw/\*" TMessagesProj/src/main/res/raw/keep.xml
           grep -q "io.livekit.android" TMessagesProj/proguard-rules.pro
           test -f TMessagesProj/src/main/res/raw/keep.xml
           test -f TMessagesProj/src/main/res/values-fa/strings.xml
