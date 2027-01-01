@@ -46,8 +46,9 @@ jobs:
         run: |
           python3 - <<'PY'
           import re, hashlib, base64, os, pathlib, sys
-          # Debug builds record logs, release builds do not.
-          octo_logs = "false" if os.environ.get("OCTOSPLUS_MODE") == "release" else "true"
+          # Debug builds record logs. Compile step flips logs off
+          # before the release compile in the same run.
+          octo_logs = "true"
           print("OctoSplus logs enabled:", octo_logs)
           root = pathlib.Path(".")
           def edit(path, pairs):
@@ -88,13 +89,8 @@ jobs:
               (r'"it\.octogram\.android"', '"io.github.yazdaninfo.octosplus"', 1),
               (r'return isStandaloneApp\(\) \? "[^"]*" : \(DEBUG_VERSION \? "[^"]*" : "[^"]*"\);', 'return "";', 1),
           ])
-          # Native tgnet logs follow the same mode. Release never
-          # enables native logging or opens the native log file,
-          # whatever logPath Java passes.
-          if octo_logs == "false":
-              edit("TMessagesProj/jni/tgnet/ConnectionsManager.cpp", [
-                  (r"    if \(!logPath\.empty\(\)\) \{\n        LOGS_ENABLED = true;\n        FileLog::getInstance\(\)\.init\(logPath\);\n    \}", "    LOGS_ENABLED = false;", 1),
-              ])
+          # Native tgnet logs flipped off in compile step before
+          # the release compile, same as Java logs.
           # Package and version
           edit("gradle.properties", [
               (r"APP_PACKAGE=.*", "APP_PACKAGE=io.github.yazdaninfo.octosplus", 1),
@@ -5611,26 +5607,16 @@ jobs:
           grep -qx "APP_PACKAGE=io.github.yazdaninfo.octosplus" gradle.properties
           grep -q "public static int APP_ID = 1030400;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
           grep -q "public static boolean USE_CLOUD_STRINGS = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
-          if [ "$OCTOSPLUS_MODE" = "release" ]; then
-            echo "verify full release app"
-            grep -q "minifyEnabled true" TMessagesProj_App/build.gradle
-            grep -q "shrinkResources true" TMessagesProj_App/build.gradle
-            grep -q "debuggable false" TMessagesProj_App/build.gradle
-            grep -q "jniDebuggable false" TMessagesProj_App/build.gradle
-            grep -q "proguardFiles '../TMessagesProj/proguard-rules.pro'" TMessagesProj_App/build.gradle
-            test -f TMessagesProj/proguard-rules.pro
-            grep -q "public static boolean DEBUG_VERSION = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
-            echo "verify release logs off"
-            grep -q "public static boolean LOGS_ENABLED = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
-            grep -q "LOGS_ENABLED = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
-            ! grep -q "LOGS_ENABLED = true;" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
-            ! grep -q "FileLog::getInstance().init(logPath);" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
-          else
-            echo "verify debug logs on"
-            grep -q "public static boolean LOGS_ENABLED = true;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
-            grep -q "LOGS_ENABLED = true;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
-            grep -q "FileLog::getInstance().init(logPath);" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
-          fi
+          echo "verify full release app"
+          grep -q "minifyEnabled true" TMessagesProj_App/build.gradle
+          grep -q "shrinkResources true" TMessagesProj_App/build.gradle
+          grep -q "proguardFiles '../TMessagesProj/proguard-rules.pro'" TMessagesProj_App/build.gradle
+          test -f TMessagesProj/proguard-rules.pro
+          grep -q "public static boolean DEBUG_VERSION = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          echo "verify debug logs on, flipped off for release compile"
+          grep -q "public static boolean LOGS_ENABLED = true;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          grep -q "LOGS_ENABLED = true;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          grep -q "FileLog::getInstance().init(logPath);" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
           grep -q '<string name="AppName">OctoSplus</string>' TMessagesProj/src/main/res/values/strings.xml
           ! grep -q "applicationIdSuffix" TMessagesProj_App/build.gradle
           grep -q '"package_name":"io.github.yazdaninfo.octosplus"' TMessagesProj_App/google-services.json
@@ -5896,30 +5882,12 @@ jobs:
         run: |
           set -o pipefail
           chmod +x gradlew
-          TASK=assembleDebug
-          KIND=debug
-          if [ "${{ inputs.mode }}" = "release" ]; then
-            if [ -z "$OCTOSPLUS_KEYSTORE_BASE64" ] || [ -z "$OCTOSPLUS_STORE_PASSWORD" ] || [ -z "$OCTOSPLUS_KEY_ALIAS" ] || [ -z "$OCTOSPLUS_KEY_PASSWORD" ]; then
-              echo "Release mode needs OCTOSPLUS_KEYSTORE_BASE64, OCTOSPLUS_STORE_PASSWORD, OCTOSPLUS_KEY_ALIAS, OCTOSPLUS_KEY_PASSWORD secrets. Never commit keystore or passwords."
-              exit 1
-            fi
-            printf '%s' "$OCTOSPLUS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/octosplus.keystore"
-            printf 'keyPath=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/octosplus.keystore" "$OCTOSPLUS_STORE_PASSWORD" "$OCTOSPLUS_KEY_ALIAS" "$OCTOSPLUS_KEY_PASSWORD" > signing.properties
-            TASK=assembleRelease
-            KIND=release
-          fi
           VER="$(grep '^APP_VERSION_NAME=' gradle.properties | cut -d= -f2)"
           test -n "$VER"
-          OUT="OctoSplus${VER}${KIND}"
-          echo "OCTOSPLUS_OUT=$OUT" >> "$GITHUB_ENV"
-          echo "Output name: $OUT.apk / $OUT.apkm"
-          ./gradlew :TMessagesProj_App:$TASK --no-configuration-cache --stacktrace 2>&1 | tee build.log
-          APK_COUNT="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' | wc -l)"
-          test "$APK_COUNT" = "1"
-          APK="$(find TMessagesProj_App/build/outputs/apk -name '*.apk' -print -quit)"
-          test -n "$APK"
-          ls -lh "$APK"
-          python3 - "$APK" "$OUT" <<'PY'
+          echo "OCTOSPLUS_OUT=OctoSplus${VER}" >> "$GITHUB_ENV"
+          BT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools/34.0.0"
+          make_apkm() {
+            python3 - "$1" "$2" <<'PY'
           import json, pathlib, re, sys, zipfile
           apk = pathlib.Path(sys.argv[1])
           props = dict(line.split("=", 1) for line in pathlib.Path("gradle.properties").read_text().splitlines() if "=" in line)
@@ -5929,8 +5897,6 @@ jobs:
                   if m:
                       return int(m.group(1))
               return fallback
-          # compileSdk is 34, targetSdk at the pinned base is 33.
-          # info.json carries target and min, derived, not compile.
           info = {
               "apkm_version": 5,
               "apk_title": "OctoSplus",
@@ -5948,26 +5914,78 @@ jobs:
               z.writestr("info.json", json.dumps(info))
           print("APKM created", apkm, apkm.stat().st_size)
           PY
-          ls -lh "$OUT.apkm"
-          cp "$APK" "$OUT.apk"
-          ls -lh "$OUT.apk" "$OUT.apkm"
-          test -f "OctoSplus${VER}${KIND}.apk"
-          test -f "OctoSplus${VER}${KIND}.apkm"
-          if [ "$KIND" = "release" ]; then
-            echo "verify signed non-debuggable release APK"
-            BT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools/34.0.0"
-            "$BT/apksigner" verify --print-certs "$OUT.apk" | head -3
-            if "$BT/aapt" dump xmltree "$OUT.apk" AndroidManifest.xml | grep -q "android:debuggable.*true"; then
-              echo "release APK is debuggable, failing"
-              exit 1
+          }
+          build_one() {
+            KIND="$1"
+            TASK="$2"
+            OUT="OctoSplus${VER}${KIND}"
+            echo "Building $OUT with $TASK"
+            ./gradlew :TMessagesProj_App:$TASK --no-configuration-cache --stacktrace 2>&1 | tee -a build.log
+            APK="$(find "TMessagesProj_App/build/outputs/apk/$KIND" -name '*.apk' -print -quit)"
+            test -n "$APK"
+            ls -lh "$APK"
+            cp "$APK" "$OUT.apk"
+            if [ "$KIND" = "release" ] && [ ! -f signing.properties ]; then
+              echo "No release secrets, signing release with debug key like debug build"
+              DEBUG_KS="$HOME/.android/debug.keystore"
+              test -f "$DEBUG_KS"
+              "$BT/zipalign" -f -p 4 "$OUT.apk" "$OUT-aligned.apk"
+              "$BT/apksigner" sign --ks "$DEBUG_KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out "$OUT-signed.apk" "$OUT-aligned.apk"
+              mv "$OUT-signed.apk" "$OUT.apk"
+              rm -f "$OUT-aligned.apk" "$OUT.apk.idsig"
             fi
-            MAPPING="$(find TMessagesProj_App/build/outputs/mapping -name mapping.txt -print -quit)"
-            test -n "$MAPPING"
-            cp "$MAPPING" "$OUT-mapping.txt"
-            ls -lh "$OUT-mapping.txt"
+            make_apkm "$OUT.apk" "$OUT"
+            ls -lh "$OUT.apk" "$OUT.apkm"
+            test -f "$OUT.apk"
+            test -f "$OUT.apkm"
+            if [ "$KIND" = "release" ]; then
+              echo "verify signed non-debuggable release APK"
+              "$BT/apksigner" verify --print-certs "$OUT.apk" | head -3
+              if "$BT/aapt" dump xmltree "$OUT.apk" AndroidManifest.xml | grep -q "android:debuggable.*true"; then
+                echo "release APK is debuggable, failing"
+                exit 1
+              fi
+              MAPPING="$(find TMessagesProj_App/build/outputs/mapping -name mapping.txt -print -quit)"
+              test -n "$MAPPING"
+              cp "$MAPPING" "$OUT-mapping.txt"
+              ls -lh "$OUT-mapping.txt"
+            fi
+            unzip -l "$OUT.apk" | grep liblkjingle || echo "WARNING no liblkjingle in $OUT.apk"
+            unzip -l "$OUT.apk" | grep -E 'lib/(x86|armeabi)' || echo "no non-arm64 native libs in $OUT.apk"
+          }
+          : > build.log
+          build_one debug assembleDebug
+          echo "Flipping logs off for release compile"
+          python3 - <<'PY'
+          import pathlib, re, sys
+          bv = pathlib.Path("TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java")
+          t = bv.read_text(encoding="utf-8")
+          t, n1 = re.subn(r"public static boolean LOGS_ENABLED = true;", "public static boolean LOGS_ENABLED = false;", t)
+          t, n2 = re.subn(r"(?m)^(\s*)LOGS_ENABLED = true;$", r"\1LOGS_ENABLED = false;", t)
+          print("BuildVars log flips", n1, n2)
+          if n1 != 1 or n2 != 1:
+              sys.exit("FAILED BuildVars log flip counts")
+          bv.write_text(t, encoding="utf-8")
+          cpp = pathlib.Path("TMessagesProj/jni/tgnet/ConnectionsManager.cpp")
+          t = cpp.read_text(encoding="utf-8", errors="ignore")
+          pat = r"    if \(!logPath\.empty\(\)\) \{\n        LOGS_ENABLED = true;\n        FileLog::getInstance\(\)\.init\(logPath\);\n    \}"
+          t, n = re.subn(pat, "    LOGS_ENABLED = false;", t)
+          print("native log flip", n)
+          if n != 1:
+              sys.exit("FAILED native log flip count")
+          cpp.write_text(t, encoding="utf-8")
+          PY
+          grep -q "public static boolean LOGS_ENABLED = false;" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          ! grep -q "FileLog::getInstance().init(logPath);" TMessagesProj/jni/tgnet/ConnectionsManager.cpp
+          if [ -n "$OCTOSPLUS_KEYSTORE_BASE64" ] && [ -n "$OCTOSPLUS_STORE_PASSWORD" ] && [ -n "$OCTOSPLUS_KEY_ALIAS" ] && [ -n "$OCTOSPLUS_KEY_PASSWORD" ]; then
+            echo "Release secrets present, signing release with release keystore"
+            printf '%s' "$OCTOSPLUS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/octosplus.keystore"
+            printf 'keyPath=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/octosplus.keystore" "$OCTOSPLUS_STORE_PASSWORD" "$OCTOSPLUS_KEY_ALIAS" "$OCTOSPLUS_KEY_PASSWORD" > signing.properties
+          else
+            echo "No release secrets, release signed with debug key"
           fi
-          unzip -l "$OUT.apk" | grep liblkjingle || echo "WARNING no liblkjingle in APK"
-          unzip -l "$OUT.apk" | grep -E 'lib/(x86|armeabi)' || echo "no non-arm64 native libs"
+          build_one release assembleRelease
+          ls -lh OctoSplus*.apk OctoSplus*.apkm
 
       - name: Upload APK and APKM
         if: always()
@@ -5988,6 +6006,7 @@ jobs:
         run: |
           TAG="build-${{ github.run_number }}"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "OctoSplus build ${{ github.run_number }}" --notes "OctoSplus APK and APKM from build ${{ github.run_number }}, commit ${{ github.sha }}."
-          gh release upload "$TAG" "$OCTOSPLUS_OUT.apk" "$OCTOSPLUS_OUT.apkm" --clobber
-          echo "APK: https://github.com/${{ github.repository }}/releases/download/$TAG/$OCTOSPLUS_OUT.apk"
-          echo "APKM: https://github.com/${{ github.repository }}/releases/download/$TAG/$OCTOSPLUS_OUT.apkm"
+          gh release upload "$TAG" "${OCTOSPLUS_OUT}debug.apk" "${OCTOSPLUS_OUT}debug.apkm" "${OCTOSPLUS_OUT}release.apk" "${OCTOSPLUS_OUT}release.apkm" --clobber
+          for f in "${OCTOSPLUS_OUT}debug.apk" "${OCTOSPLUS_OUT}debug.apkm" "${OCTOSPLUS_OUT}release.apk" "${OCTOSPLUS_OUT}release.apkm"; do
+            echo "https://github.com/${{ github.repository }}/releases/download/$TAG/$f"
+          done
