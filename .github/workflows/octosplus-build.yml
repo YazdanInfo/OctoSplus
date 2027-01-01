@@ -3170,7 +3170,7 @@ jobs:
                           return;
                       }
                       String name = conference.name != null && !conference.name.isEmpty() ? conference.name : "Soroush Plus call";
-                      new AlertDialog.Builder(activity)
+                      AlertDialog splusRingingDialog = new AlertDialog.Builder(activity)
                               .setTitle("Incoming Soroush Plus call")
                               .setMessage(name + " is calling")
                               .setPositiveButton("Accept", (dialog, which) ->
@@ -3183,8 +3183,9 @@ jobs:
                                   ConnectionsManager.getInstance(account).sendRequest(leave, (response, error) -> {
                                   });
                               })
-                              .setCancelable(false)
-                              .show();
+                              .create();
+                      splusRingingDialog.setCancelable(false);
+                      splusRingingDialog.show();
                   });
               }
 
