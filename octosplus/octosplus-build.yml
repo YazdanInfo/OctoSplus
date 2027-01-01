@@ -4382,6 +4382,17 @@ jobs:
               (r'            if \(originalPath\.endsWith\("attheme"\)\) \{',
                '            if (originalPath.endsWith("attheme") || originalPath.endsWith("asptheme")) {', 1),
           ])
+          # In-chat theme tap, menu type and apply option live in
+          # ChatActivity and only knew .attheme, so .asptheme fell
+          # through to external open. All three sites, exact.
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java", [
+              (r'                                    if \(messageObject\.getDocumentName\(\)\.toLowerCase\(\)\.endsWith\("attheme"\)\) \{',
+               '                                    if (messageObject.getDocumentName().toLowerCase().endsWith("attheme") || messageObject.getDocumentName().toLowerCase().endsWith("asptheme")) {', 1),
+              (r'                    if \(locFile\.getName\(\)\.toLowerCase\(\)\.endsWith\("attheme"\)\) \{',
+               '                    if (locFile.getName().toLowerCase().endsWith("attheme") || locFile.getName().toLowerCase().endsWith("asptheme")) {', 1),
+              (r'                if \(message\.getDocumentName\(\)\.toLowerCase\(\)\.endsWith\("attheme"\)\) \{',
+               '                if (message.getDocumentName().toLowerCase().endsWith("attheme") || message.getDocumentName().toLowerCase().endsWith("asptheme")) {', 1),
+          ])
 
           # Ghost Mode: pinned OctoGram has none, built for
           # OctoSplus. Constructors for updateStatus, readHistory,
@@ -4664,6 +4675,7 @@ jobs:
           grep -q "asptheme" TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
           grep -q "asptheme" TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
           grep -q "asptheme.org" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+          test "$(grep -c 'endsWith("asptheme")' TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java)" = "3"
           grep -q "TL_account_getChannelRestrictedStatusEmojis" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
           grep -q "octoThemes" TMessagesProj/src/main/java/org/telegram/messenger/ChatThemeController.java
           grep -q "octoEmojiFile" TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java
