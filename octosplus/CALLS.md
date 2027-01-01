@@ -107,3 +107,39 @@ client; if join errors, the official app version string is next.
 WebView route: web.splus.ir needs its own login session, the app
 session does not transfer, so in-app WebView calling would ask for a
 second login. Native join avoids that.
+
+## Direct ringing, no meet link (2027-01-01)
+
+Yazdan order: no meet link creation or message, fully direct call
+plus ringing. Evidence check first: the conference namespace in
+spluslib 3.0.1 has exactly 13 functions (create, resolve, join,
+leave, discard, getActive, getConferenceCall, mute, remove, ban,
+unban, getBanned, setRating). There is no invite, ring or
+add-participant function. phone.* requestCall and friends exist in
+schema as inherited Telegram types with no evidence the SPlus
+server or official app uses them, and the official APK decompile
+shows LiveKit GroupCallService plus legacy VoIPService, with no
+conference constructor ids in plain Java. Device logs show only
+createConferenceCall sent, no incoming conference update yet.
+
+Closest real route implemented, no meet link text anywhere:
+- Caller: call button starts immediately, no confirm dialog, no
+  message sent to the chat. Create conference, resolve, join,
+  native call screen with url and token from the connection
+  update.
+- Callee ringing: updateConferenceCall updates are hooked in
+  MessagesController and ring with Accept and Decline, and
+  conference.getActiveConferenceCalls 0xc3f93e37 (limit, offset,
+  returns activeConferenceCalls 0x98ec9d82) is checked on every
+  LaunchActivity resume. Own conferences and conferences owned by
+  self never ring. Accept joins by slug natively, Decline sends
+  leaveConferenceCall.
+- Meet deep links opened from outside still join natively. The
+  meet link fallback dialog is removed, failures toast only.
+
+Unproven until device test: whether the server pushes
+updateConferenceCall to the callee or lists the call in
+getActiveConferenceCalls for the callee, since no server invite
+primitive exists in evidence. If neither surfaces, the next route
+is a live capture of an official-app incoming call to map the
+real ringing update or push payload.

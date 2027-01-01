@@ -777,6 +777,99 @@ jobs:
                       conference.serializeToStream(stream);
                   }
               }
+
+              public static class TL_activeConferenceCalls extends TLObject {
+                  public static final int constructor = 0x98ec9d82;
+                  public static TL_activeConferenceCalls TLdeserialize(AbstractSerializedData stream, int constructor, boolean exception) {
+                      if (TL_activeConferenceCalls.constructor != constructor) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("can't parse magic %x in TL_activeConferenceCalls", constructor));
+                          }
+                          return null;
+                      }
+                      TL_activeConferenceCalls result = new TL_activeConferenceCalls();
+                      result.readParams(stream, exception);
+                      return result;
+                  }
+                  public int flags;
+                  public ArrayList<TL_conference_ConferenceCall> conferences = new ArrayList<>();
+                  public String next_offset;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      flags = stream.readInt32(exception);
+                      int magic = stream.readInt32(exception);
+                      if (magic != 0x1cb5c415) {
+                          if (exception) {
+                              throw new RuntimeException(String.format("wrong Vector magic, got %x", magic));
+                          }
+                          return;
+                      }
+                      int count = stream.readInt32(exception);
+                      for (int a = 0; a < count; a++) {
+                          TL_conference_ConferenceCall object = TL_conference_ConferenceCall.TLdeserialize(stream, stream.readInt32(exception), exception);
+                          if (object == null) {
+                              return;
+                          }
+                          conferences.add(object);
+                      }
+                      if ((flags & 1) != 0) {
+                          next_offset = stream.readString(exception);
+                      }
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      flags = next_offset != null ? (flags | 1) : (flags &~ 1);
+                      stream.writeInt32(flags);
+                      stream.writeInt32(0x1cb5c415);
+                      stream.writeInt32(conferences.size());
+                      for (int a = 0; a < conferences.size(); a++) {
+                          conferences.get(a).serializeToStream(stream);
+                      }
+                      if ((flags & 1) != 0) {
+                          stream.writeString(next_offset);
+                      }
+                  }
+              }
+
+              public static class TL_conference_getActiveConferenceCalls extends TLObject {
+                  public TLObject deserializeResponse(AbstractSerializedData stream, int constructor, boolean exception) {
+                      return TL_activeConferenceCalls.TLdeserialize(stream, constructor, exception);
+                  }
+                  public static final int constructor = 0xc3f93e37;
+                  public int flags;
+                  public int limit;
+                  public String offset;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      flags = stream.readInt32(exception);
+                      limit = stream.readInt32(exception);
+                      if ((flags & 1) != 0) {
+                          offset = stream.readString(exception);
+                      }
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      flags = offset != null ? (flags | 1) : (flags &~ 1);
+                      stream.writeInt32(flags);
+                      stream.writeInt32(limit);
+                      if ((flags & 1) != 0) {
+                          stream.writeString(offset);
+                      }
+                  }
+              }
+
+              public static class TL_conference_getConferenceCall extends TLObject {
+                  public TLObject deserializeResponse(AbstractSerializedData stream, int constructor, boolean exception) {
+                      return TL_conference_ConferenceCall.TLdeserialize(stream, constructor, exception);
+                  }
+                  public static final int constructor = 0x78ba8198;
+                  public TL_inputConferenceCall conference;
+                  public void readParams(AbstractSerializedData stream, boolean exception) {
+                      conference = TL_inputConferenceCall.TLdeserialize(stream, stream.readInt32(exception), exception);
+                  }
+                  public void serializeToStream(AbstractSerializedData stream) {
+                      stream.writeInt32(constructor);
+                      conference.serializeToStream(stream);
+                  }
+              }
           ''')
           insert_after_class("public static class TL_updateGroupCallConnection extends Update {", '''
               public static class TL_updateConferenceCall extends Update {
@@ -3046,25 +3139,73 @@ jobs:
               (r'if \(premiumRow >= -1 \|\| starsRow >= 0 \|\| businessRow >= 0\) \{\n                    premiumGiftingRow = rowCount\+\+;', 'if (false) {\n                    premiumGiftingRow = rowCount++;', 1),
               (r'otherItem\.setSubItemShown\(start_secret_chat, !getMessagesController\(\)\.isUserPremiumBlocked\(userId\)\);', 'otherItem.setSubItemShown(start_secret_chat, false);', 3),
           ])
-          # Call buttons and meet links join natively: create, send
-          # the meet link, resolve, join, scan Updates for the
-          # LiveKit url/token, open SplusCallActivity. The meet
-          # link chooser stays only as fallback when native join
-          # fails. No fake ringing: no incoming update is mapped.
+          # Direct calls, no meet link message: call button creates
+          # a conference and joins natively at once. Ringing on the
+          # callee comes from updateConferenceCall updates plus a
+          # getActiveConferenceCalls check on resume, accept joins,
+          # decline leaves. Meet deep links still join natively.
+          # No invite function exists in conference namespace.
           edit_exact("TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java", [
               (r'\tpublic static long lastCallTime = 0;',
                '''\tpublic static long lastCallTime = 0;
 
-              private static void showSplusCallDialog(Activity activity, AccountInstance accountInstance, long dialogId, String title, boolean video) {
-                  if (activity == null || accountInstance == null) {
+              private static final java.util.HashSet<Long> splusSeenConferences = new java.util.HashSet<>();
+              private static final java.util.HashSet<Long> splusOwnConferences = new java.util.HashSet<>();
+
+              public static void onSplusConferenceUpdate(int account, TLRPC.TL_conferenceCall conference) {
+                  if (conference == null || conference.slug == null || conference.slug.isEmpty()) {
                       return;
                   }
-                  new AlertDialog.Builder(activity)
-                          .setTitle("Soroush Plus call")
-                          .setMessage("Start a native Soroush Plus call? A meet link is sent to this chat so the other side can join.")
-                          .setPositiveButton("Start call", (dialog, which) -> startSplusConferenceCall(activity, accountInstance, dialogId, title, video))
-                          .setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)
-                          .show();
+                  if (splusOwnConferences.contains(conference.id) || splusSeenConferences.contains(conference.id)) {
+                      return;
+                  }
+                  if (conference.owner instanceof TLRPC.TL_peerUser
+                          && ((TLRPC.TL_peerUser) conference.owner).user_id == UserConfig.getInstance(account).getClientUserId()) {
+                      return;
+                  }
+                  splusSeenConferences.add(conference.id);
+                  AndroidUtilities.runOnUIThread(() -> {
+                      Activity activity = org.telegram.ui.LaunchActivity.instance;
+                      if (activity == null || activity.isFinishing()) {
+                          return;
+                      }
+                      String name = conference.name != null && !conference.name.isEmpty() ? conference.name : "Soroush Plus call";
+                      new AlertDialog.Builder(activity)
+                              .setTitle("Incoming Soroush Plus call")
+                              .setMessage(name + " is calling")
+                              .setPositiveButton("Accept", (dialog, which) ->
+                                      joinSplusConference(activity, AccountInstance.getInstance(account), conference.slug, name, true))
+                              .setNegativeButton("Decline", (dialog, which) -> {
+                                  TLRPC.TL_conference_leaveConferenceCall leave = new TLRPC.TL_conference_leaveConferenceCall();
+                                  leave.conference = new TLRPC.TL_inputConferenceCall();
+                                  leave.conference.id = conference.id;
+                                  leave.conference.access_hash = conference.access_hash;
+                                  ConnectionsManager.getInstance(account).sendRequest(leave, (response, error) -> {
+                                  });
+                              })
+                              .setCancelable(false)
+                              .show();
+                  });
+              }
+
+              public static void checkSplusActiveCalls(Activity activity, AccountInstance accountInstance) {
+                  if (activity == null || accountInstance == null
+                          || !UserConfig.getInstance(accountInstance.getCurrentAccount()).isClientActivated()) {
+                      return;
+                  }
+                  int account = accountInstance.getCurrentAccount();
+                  TLRPC.TL_conference_getActiveConferenceCalls req = new TLRPC.TL_conference_getActiveConferenceCalls();
+                  req.limit = 10;
+                  ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
+                      if (error != null || !(response instanceof TLRPC.TL_activeConferenceCalls)) {
+                          return;
+                      }
+                      for (TLRPC.TL_conference_ConferenceCall wrapper : ((TLRPC.TL_activeConferenceCalls) response).conferences) {
+                          if (wrapper != null) {
+                              onSplusConferenceUpdate(account, wrapper.conference);
+                          }
+                      }
+                  });
               }
 
               private static void startSplusConferenceCall(Activity activity, AccountInstance accountInstance, long dialogId, String title, boolean video) {
@@ -3081,10 +3222,6 @@ jobs:
                       if (slug == null || slug.isEmpty()) {
                           Toast.makeText(activity, "Could not create Soroush Plus call", Toast.LENGTH_LONG).show();
                           return;
-                      }
-                      String meetLink = "https://splus.ir/meet/" + slug;
-                      if (dialogId != 0) {
-                          SendMessagesHelper.getInstance(accountInstance.getCurrentAccount()).sendMessage(SendMessagesHelper.SendMessageParams.of("Soroush Plus call: " + meetLink, dialogId));
                       }
                       joinSplusConference(activity, accountInstance, slug, title, video);
                   }));
@@ -3120,22 +3257,9 @@ jobs:
               }
 
               private static void showSplusMeetFallback(Activity activity, String slug, String message) {
-                  if (activity == null || slug == null || slug.isEmpty()) {
-                      if (activity != null) {
-                          Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
-                      }
-                      return;
+                  if (activity != null) {
+                      Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
                   }
-                  String meetLink = "https://splus.ir/meet/" + slug;
-                  new AlertDialog.Builder(activity)
-                          .setTitle("Soroush Plus call")
-                          .setMessage(message + "\\n\\nOpen the meet link instead?")
-                          .setPositiveButton("Open link", (dialog, which) -> {
-                              Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(meetLink));
-                              activity.startActivity(Intent.createChooser(view, "Join Soroush Plus call"));
-                          })
-                          .setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null)
-                          .show();
               }
 
               private static void joinSplusConference(Activity activity, AccountInstance accountInstance, String slug, String title, boolean video) {
@@ -3148,6 +3272,10 @@ jobs:
                           return;
                       }
                       TLRPC.TL_conferenceCall conference = ((TLRPC.TL_conference_ConferenceCall) response).conference;
+                      if (conference != null) {
+                          splusOwnConferences.add(conference.id);
+                          splusSeenConferences.add(conference.id);
+                      }
                       if (conference == null) {
                           showSplusMeetFallback(activity, slug, "Could not find this call");
                           return;
@@ -3193,15 +3321,28 @@ jobs:
               (r'public static void startCall\(TLRPC\.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC\.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed\) \{',
                'public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean callConfirmed) {\n'
                '\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n'
-               '\t\t\tshowSplusCallDialog(activity, accountInstance, user != null ? user.id : 0, user != null ? user.first_name : null, videoCall);\n'
+               '\t\t\tstartSplusConferenceCall(activity, accountInstance, user != null ? user.id : 0, user != null ? user.first_name : null, videoCall);\n'
                '\t\t\treturn;\n'
                '\t\t}'),
               (r'public static void startCall\(TLRPC\.Chat chat, TLRPC\.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance\) \{',
                'public static void startCall(TLRPC.Chat chat, TLRPC.InputPeer peer, String hash, boolean createCall, Boolean checkJoiner, Activity activity, BaseFragment fragment, AccountInstance accountInstance) {\n'
                '\t\tif (!org.telegram.messenger.Compat.CALLS_TGCALLS) {\n'
-               '\t\t\tshowSplusCallDialog(activity, accountInstance, chat != null ? -chat.id : 0, chat != null ? chat.title : null, true);\n'
+               '\t\t\tstartSplusConferenceCall(activity, accountInstance, chat != null ? -chat.id : 0, chat != null ? chat.title : null, true);\n'
                '\t\t\treturn;\n'
                '\t\t}'),
+          ])
+          # Ringing: conference updates ring in VoIPHelper, and
+          # active conferences are checked on every resume.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
+              (r'            \} else if \(baseUpdate instanceof TLRPC\.TL_updateGroupCallConnection\) \{\n\n            \} else if \(baseUpdate instanceof TLRPC\.TL_updateLangPack\) \{',
+               '            } else if (baseUpdate instanceof TLRPC.TL_updateConferenceCall) {\n'
+               '                org.telegram.ui.Components.voip.VoIPHelper.onSplusConferenceUpdate(currentAccount, ((TLRPC.TL_updateConferenceCall) baseUpdate).conference);\n'
+               '            } else if (baseUpdate instanceof TLRPC.TL_updateGroupCallConnection) {\n\n'
+               '            } else if (baseUpdate instanceof TLRPC.TL_updateLangPack) {', 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
+              (r'    protected void onResume\(\) \{\n        super\.onResume\(\);',
+               '    protected void onResume() {\n        super.onResume();\n        org.telegram.ui.Components.voip.VoIPHelper.checkSplusActiveCalls(this, AccountInstance.getInstance(UserConfig.selectedAccount));', 1),
           ])
           # Native calls: LiveKit 2.10.0 is the newest SDK that fits
           # compileSdk 34 (2.11.0+ needs 35, AAR metadata). Protocol
@@ -3568,23 +3709,8 @@ jobs:
               private fun showMeetFallback(message: String) {
                   if (fallbackShown || leaving) return
                   fallbackShown = true
-                  val slug = intent.getStringExtra("slug")
-                  if (slug.isNullOrEmpty()) {
-                      Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                      leaveCall()
-                      return
-                  }
-                  AlertDialog.Builder(this)
-                      .setTitle("Soroush Plus call")
-                      .setMessage(message + "\\n\\nOpen the meet link instead?")
-                      .setPositiveButton("Open link") { _, _ ->
-                          val view = Intent(Intent.ACTION_VIEW, Uri.parse("https://splus.ir/meet/" + slug))
-                          startActivity(Intent.createChooser(view, "Join Soroush Plus call"))
-                          leaveCall()
-                      }
-                      .setNegativeButton("Cancel") { _, _ -> leaveCall() }
-                      .setCancelable(false)
-                      .show()
+                  Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                  leaveCall()
               }
 
               private fun leaveCall() {
@@ -4370,9 +4496,12 @@ jobs:
           grep -q "__SPLUS_PERSISTENT_CONNECTION__" TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
           grep -q '"keepAliveService", true' TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
           ! grep -q "BillingController.getInstance().startConnection" TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
-          grep -q "showSplusCallDialog" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          grep -q "onSplusConferenceUpdate" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          grep -q "checkSplusActiveCalls" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          grep -q "TL_conference_getActiveConferenceCalls" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+          ! grep -q "Soroush Plus call: " TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
           grep -q "startSplusConferenceCall" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
-          grep -q "splus.ir/meet/" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
+          ! grep -q "splus.ir/meet/" TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPHelper.java
           grep -q "io.livekit:livekit-android:2.10.0" TMessagesProj/build.gradle
           grep -q "kotlinx-coroutines-android:1.6.0" TMessagesProj/build.gradle
           test -f TMessagesProj/src/main/java/org/telegram/ui/SplusCallActivity.kt
