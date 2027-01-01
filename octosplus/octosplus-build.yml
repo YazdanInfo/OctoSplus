@@ -3963,6 +3963,42 @@ jobs:
                "httpURLConnection.setConnectTimeout(15000);\n        httpURLConnection.setReadTimeout(20000);", 1),
           ])
 
+          # Soroush deep links: official app registers bare soroush
+          # scheme (manifest priority 1, BROWSABLE) and uses
+          # soroush://settings/..., search, call, calllog, scanqr.
+          # Normalize to the existing tg action handlers and to
+          # splus.ir username, joingroup, meet and addtheme paths.
+          edit("TMessagesProj/src/main/AndroidManifest.xml", [
+              (r'                <data android:host="splus\.ir" android:scheme="https" />\n            </intent-filter>',
+               '                <data android:host="splus.ir" android:scheme="https" />\n            </intent-filter>\n            <intent-filter android:priority="1">\n                <action android:name="android.intent.action.VIEW" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <category android:name="android.intent.category.DEFAULT" />\n                <data android:scheme="soroush" />\n            </intent-filter>', 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java", [
+              (r"                        final String scheme = data\.getScheme\(\);",
+               "                        if (\"soroush\".equals(data.getScheme())) {\n"
+               "                            String soroushHost = data.getHost() == null ? \"\" : data.getHost().toLowerCase();\n"
+               "                            String soroushPath = data.getPath() == null ? \"\" : data.getPath();\n"
+               "                            String soroushQuery = data.getQuery() == null ? \"\" : \"?\" + data.getQuery();\n"
+               "                            if (soroushHost.equals(\"addtheme\") && soroushPath.length() > 1) {\n"
+               "                                data = Uri.parse(\"https://splus.ir/addtheme\" + soroushPath + soroushQuery);\n"
+               "                            } else if (soroushHost.equals(\"resolve\") || soroushHost.equals(\"join\") || soroushHost.equals(\"addstickers\") || soroushHost.equals(\"addemoji\") || soroushHost.equals(\"msg\") || soroushHost.equals(\"share\") || soroushHost.equals(\"confirmphone\") || soroushHost.equals(\"login\") || soroushHost.equals(\"user\") || soroushHost.equals(\"openmessage\") || soroushHost.equals(\"setlanguage\") || soroushHost.equals(\"addtheme\") || soroushHost.equals(\"settings\") || soroushHost.equals(\"search\") || soroushHost.equals(\"calllog\") || soroushHost.equals(\"call\") || soroushHost.equals(\"scanqr\") || soroushHost.equals(\"addcontact\") || soroushHost.equals(\"addlist\") || soroushHost.equals(\"message\") || soroushHost.equals(\"update\")) {\n"
+               "                                data = Uri.parse(\"tg://\" + soroushHost + soroushPath + soroushQuery);\n"
+               "                            } else if (soroushHost.equals(\"splus.ir\")) {\n"
+               "                                data = Uri.parse(\"https://splus.ir\" + soroushPath + soroushQuery);\n"
+               "                            } else if (!soroushHost.isEmpty()) {\n"
+               "                                data = Uri.parse(\"https://splus.ir/\" + soroushHost + soroushPath + soroushQuery);\n"
+               "                            }\n"
+               "                        }\n"
+               "                        final String scheme = data.getScheme();"),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java", [
+              (r'        \} else if \("tg"\.equals\(uri\.getScheme\(\)\)\) \{',
+               '        } else if ("tg".equals(uri.getScheme()) || "soroush".equals(uri.getScheme())) {'),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java", [
+              (r'new String\[\]\{"http://", "https://", "tg://".*?\}',
+               'new String[]{"http://", "https://", "tg://", "soroush://"}'),
+          ])
+
           # Theme links: narrow t.me/tg addtheme plus .attheme files.
           # Other Telegram links stay external. Slug resolves on SPlus.
           edit("TMessagesProj/src/main/AndroidManifest.xml", [
@@ -4592,6 +4628,11 @@ jobs:
           ! grep -q 'android:scheme="tgb"' TMessagesProj/src/main/AndroidManifest.xml
           grep -q 'host.equals("splus.ir")' TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
           grep -q 'path.startsWith("joingroup/")' TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q 'android:scheme="soroush"' TMessagesProj/src/main/AndroidManifest.xml
+          grep -q '"soroush".equals(data.getScheme())' TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q 'https://splus.ir/addtheme' TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+          grep -q '"soroush".equals(uri.getScheme())' TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
+          grep -q '"soroush://"' TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
           grep -q 'link.startsWith("https://splus.ir/")' TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
           grep -q '"linkPrefix", "splus.ir"' TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
           ! grep -R -Eq 'https?://(t\.me|telegram\.me|telegram\.dog)/' TMessagesProj/src/main/java TMessagesProj/src/main/res/values*/strings.xml
