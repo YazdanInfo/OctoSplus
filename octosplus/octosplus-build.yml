@@ -4320,15 +4320,15 @@ jobs:
           # SPlus, stories include_hidden is the only unsupported
           # variant, peer photo chunk offsets fail, copy selector NPE.
           edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/tl/TL_stories.java", [
-              (r"            flags = include_hidden ? (flags | 4) : (flags &~ 4);\n",
+              (r"            flags = include_hidden \? \(flags \| 4\) : \(flags &~ 4\);\n",
                "            include_hidden = false;\n            flags = flags &~ 4;\n"),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/messenger/FileLoadOperation.java", [
-              (r"        if (currentDownloadChunkSize == 0) {\n            if (forceSmallChunk) {\n",
+              (r"        if \(currentDownloadChunkSize == 0\) \{\n            if \(forceSmallChunk\) \{\n",
                "        if (currentDownloadChunkSize == 0) {\n            if (location instanceof TLRPC.TL_inputPeerPhotoFileLocation) {\n                currentDownloadChunkSize = 1024 * 1024;\n                currentMaxDownloadRequests = 1;\n            } else if (forceSmallChunk) {\n", 1),
           ])
           edit("TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java", [
-              (r"                            if (Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.LOLLIPOP) {\n                                block\.copySelector\.setHotspot\(x, y\);\n                            }\n                            block\.copySelector\.setCallback\(this\);\n                            block\.copySelector\.setState\(pressedState\);\n",
+              (r"                            if \(Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.LOLLIPOP\) \{\n                                block\.copySelector\.setHotspot\(x, y\);\n                            \}\n                            block\.copySelector\.setCallback\(this\);\n                            block\.copySelector\.setState\(pressedState\);\n",
                "                            if (block.copySelector != null) {\n                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {\n                                    block.copySelector.setHotspot(x, y);\n                                }\n                                block.copySelector.setCallback(this);\n                                block.copySelector.setState(pressedState);\n                            }\n", 2),
           ])
           # Log pass 21:52: three more NOT_SUPPORTED fetches and a
