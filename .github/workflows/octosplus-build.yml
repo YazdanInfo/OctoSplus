@@ -4329,6 +4329,39 @@ jobs:
               (r"if \(ChatObject\.isMegagroup\(currentChat\) && ChatObject\.hasAdminRights\(currentChat\)\) \{",
                "if (false && ChatObject.isMegagroup(currentChat) && ChatObject.hasAdminRights(currentChat)) {", 1),
           ])
+          # Missed entry points, Yazdan still saw both 2027-01-01.
+          # Channel appearance also opened from the chat menu
+          # SetWallpapers item and wallpaper/theme service messages
+          # via showChatThemeBottomSheet. Menu item now user chats
+          # only, group and channel branch deleted, central gate
+          # stays as backstop.
+          edit("TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java", [
+              (r"if \(themeDelegate\.isThemeChangeAvailable\(true\)\) \{",
+               "if (currentChat == null && themeDelegate.isThemeChangeAvailable(true)) {", 1),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java", [
+              (r"    private void showChatThemeBottomSheet\(\) \{\n        if \(currentChat != null\) \{.*?            return;\n        \}\n",
+               "    private void showChatThemeBottomSheet() {\n        if (currentChat != null) {\n            return;\n        }\n"),
+          ])
+          # 2FA also surfaced as the VALIDATE_PASSWORD settings
+          # suggestion banner, its verify click, the email-login
+          # settings search result, and the ownership transfer
+          # dialogs in ChatRightsEditActivity. All deleted, login
+          # password prompt path untouched.
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java", [
+              (r"                \} else if \(suggestions\.contains\(\"VALIDATE_PASSWORD\"\)\) \{\n                    passwordSuggestionRow = rowCount\+\+;\n                    passwordSuggestionSectionRow = rowCount\+\+;\n",
+               ""),
+              (r"                                presentFragment\(new TwoStepVerificationSetupActivity\(TwoStepVerificationSetupActivity\.TYPE_VERIFY, null\)\);\n",
+               "                                getMessagesController().removeSuggestion(0, \"VALIDATE_PASSWORD\");\n                                updateListAnimated(false);\n"),
+              (r"                SharedConfig\.hasEmailLogin \? new SearchResult\(125,.*?\n",
+               ""),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/ui/ChatRightsEditActivity.java", [
+              (r"                            TwoStepVerificationActivity fragment = new TwoStepVerificationActivity\(\);\n                            fragment\.setDelegate\(0, password -> initTransfer\(password, fragment\)\);\n                            presentFragment\(fragment\);\n",
+               "                            android.widget.Toast.makeText(getParentActivity(), \"Two-step verification is not available on Soroush Plus.\", android.widget.Toast.LENGTH_LONG).show();\n"),
+              (r"                        builder\.setPositiveButton\(LocaleController\.getString\(\"EditAdminTransferSetPassword\", R\.string\.EditAdminTransferSetPassword\), \(dialogInterface, i\) -> presentFragment\(new TwoStepVerificationSetupActivity\(TwoStepVerificationSetupActivity\.TYPE_INTRO, null\)\)\);\n                        builder\.setNegativeButton\(LocaleController\.getString\(\"Cancel\", R\.string\.Cancel\), null\);",
+               "                        builder.setNegativeButton(LocaleController.getString(\"OK\", R.string.OK), null);"),
+          ])
           # Forward: remove remaining direct noforwards reads in
           # ChatActivity so the attempt goes out. Assignments stay.
           # No copy fallback. Server may still reject, that is honest.
@@ -4697,6 +4730,14 @@ jobs:
           grep -q "AutoDeleteMessagesActivity" TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
           ! grep -q "SearchResult(109" TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
           ! grep -q "SearchResult(124" TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+          ! grep -q "SearchResult(125" TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+          ! grep -q "passwordSuggestionRow = rowCount" TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+          ! grep -q "TYPE_VERIFY" TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+          grep -q "currentChat == null && themeDelegate.isThemeChangeAvailable" TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+          ! grep -q "new ChannelColorActivity" TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+          ! grep -q "new GroupColorActivity" TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+          ! grep -q "EditAdminTransferSetPassword" TMessagesProj/src/main/java/org/telegram/ui/ChatRightsEditActivity.java
+          ! grep -q "presentFragment(fragment)" TMessagesProj/src/main/java/org/telegram/ui/ChatRightsEditActivity.java
           grep -q "false && ChatObject.isChannelAndNotMegaGroup" TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java
           grep -q "false && ChatObject.isMegagroup" TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java
           grep -q "octoRollback" TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
