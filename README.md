@@ -1,61 +1,81 @@
+<div dir="rtl" lang="fa">
+
 # OctoSplus
 
-OctoSplus is an Android client for [Soroush Plus](https://soroushplus.com), built on [OctoGram](https://github.com/OctoGramApp/OctoGram) and retargeted to the Soroush Plus network.
+کلاینت اندرویدی [سروش پلاس](https://soroushplus.com) بر پایه [OctoGram](https://github.com/OctoGramApp/OctoGram) که برای شبکه سروش پلاس بازتنظیم شده.
 
-Package: `io.github.yazdaninfo.octosplus`
-License: GNU General Public License v2.0, same as OctoGram. See [LICENSE](LICENSE).
+پکیج: `io.github.yazdaninfo.octosplus`
+لایسنس: GNU General Public License v2.0، مثل OctoGram. فایل [LICENSE](LICENSE) رو ببینید.
 
-This is an unofficial client. It is not made by Soroush Plus or OctoGram.
+این کلاینت رسمی نیست و توسط سروش پلاس یا OctoGram ساخته نشده.
 
-## Download
+## دانلود و نصب
 
-Every build publishes direct files on the [Releases page](https://github.com/YazdanInfo/OctoSplus/releases):
+هر بیلد، فایل مستقیم توی صفحه [Releases](https://github.com/YazdanInfo/OctoSplus/releases) منتشر می‌کنه:
 
-- `OctoSplus.apk`: install directly.
-- `OctoSplus.apkm`: install with APKMirror Installer or SAI.
+- `OctoSplus.apk`: مستقیم نصب کنید.
+- `OctoSplus.apkm`: با APKMirror Installer یا SAI نصب کنید.
 
-Builds are arm64-v8a only. If Android refuses to install over an older build because the signature changed, uninstall the old build first. Uninstalling removes the saved login.
+بیلدها فقط arm64-v8a هستن.
 
-## What works
+مراحل نصب:
 
-- Login with a Soroush Plus account, chats, groups and channels load
-- Sending and receiving text, photos, files, voice and media
-- Upload and download through the Soroush Plus media servers
-- Bots, inline keyboards and mini apps with the Soroush webview bridge
-- Reactions, polls, stickers, folders, topics and stories
-- Up to 20 accounts, each with its own session
-- Restricted groups: copy text, take screenshots and save GIFs on the client side
-- Message translation through Google Translate
-- Theme links: `splus.ir/addtheme`, `t.me/addtheme`, `tg://addtheme` and local `.attheme` files
-- Soroush Plus Pro state, name and profile colors for Pro accounts
-- Deep links on `splus.ir` open inside the app
+1. از صفحه Releases آخرین بیلد رو دانلود کنید، APK برای نصب مستقیم ساده‌تره.
+2. فایل رو باز کنید و نصب رو تایید کنید. اگه اندروید اجازه نصب از مرورگر یا فایل منیجر خواست، همون‌جا اجازه بدید.
+3. برنامه رو باز کنید و با شماره سروش پلاس خودتون وارد بشید. کد ورود مثل برنامه رسمی میاد.
+4. اگه اندروید روی بیلد قبلی نصب نکرد و خطای امضا داد، اول بیلد قبلی رو حذف کنید، بعد نصب کنید. حذف برنامه لاگین ذخیره‌شده رو پاک می‌کنه و باید دوباره وارد بشید.
 
-## Known limits
+## قابلیت‌های اضافه نسبت به برنامه رسمی
 
-- Voice and video calls use LiveKit on Soroush Plus, which is not implemented yet. Call buttons open Soroush Plus web instead of pretending to work.
-- Some Soroush Plus services are not in yet: Vitrin, Postchin, wallet, bills, shop, Timeline and monetization.
-- Profile color changes need a Pro account. The server rejects them for free accounts.
-- Saved Messages topics are local cache only. The server has no saved-dialogs function.
-- Premium and custom emoji packs are disabled. Soroush Plus does not have them.
-- Notifications use a persistent connection. There is no FCM push.
-- Secret chats, Nearby, Passport, boosts, gifts and Telegram payments are hidden. Soroush Plus does not support them.
+- **حالت روح (Ghost Mode):** مخفی کردن آنلاین بودن و آخرین بازدید، بدون تیک خوانده‌شدن، بدون نمایش «در حال نوشتن»، بدون ثبت بازدید استوری. مسیرش: تنظیمات، تنظیمات OctoSplus، General، بخش Privacy، سوییچ Ghost Mode و چهار سوییچ زیرش.
+- **تماس صوتی و تصویری بومی:** تماس‌ها روی LiveKit سروش پلاس داخل خود برنامه اجرا می‌شن، با صفحه تماس بومی، قطع و وصل میکروفون و دوربین، اسپیکر و خروج. دکمه تماس کنفرانس می‌سازه، لینک دعوت `splus.ir/meet/...` رو توی چت می‌فرسته و خودتون مستقیم وارد تماس می‌شید. لینک‌های meet هم داخل برنامه باز و وصل می‌شن.
+- **گروه‌های محدود:** کپی متن، اسکرین‌شات و ذخیره GIF سمت کلاینت آزاد شده.
+- **۲۰ اکانت هم‌زمان:** هر اکانت سشن جدا داره.
+- **تم‌ها:** فایل‌های `.asptheme` سروش پلاس و `.attheme` تلگرام هر دو کار می‌کنن. لینک‌های تم `splus.ir/addtheme` و `t.me/addtheme` و `tg://addtheme` هم داخل برنامه باز می‌شن.
+- **مترجم پیام:** ترجمه با Google Translate، پیش‌فرض و با تایم‌اوت بلندتر برای شبکه ایران.
+- **صفحه وضعیت دیتاسنتر:** دیتاسنترهای واقعی سروش پلاس (۱، ۲، ۴، ۶، ۸) با پینگ واقعی TCP، نه صفحه تلگرامی مرده.
+- **ایموجی سالم:** ایموجی‌های معمولی از فایل‌های داخلی برنامه رندر می‌شن، بدون دانلود و بدون حلقه خطا.
+- **سازگاری کامل با سرور سروش:** همه ۵۴۸ درخواست برنامه با اسکیمای سروش پلاس مقایسه شد، هر ۲۴ درخواست متفاوت (ویرایش، فوروارد، حذف، سنجاق، جستجو، رسانه، واکنش، والپیپر، کد ورود و بقیه) به شکل سروش اصلاح شد و ۱۳ تفاوت پارس پاسخ هم رفع شد. جدول کامل توی [octosplus/COMPAT.md](octosplus/COMPAT.md) هست.
+- **حذف قابلیت‌های مرده تلگرامی:** دکمه‌های الکی حذف شدن، نه اینکه خطا بدن: People Nearby، ظاهر کانال، تایید دو مرحله‌ای، حذف خودکار پیام، Premium و Stars و Business و Passport و بوست و پرداخت تلگرامی و ساخت چت مخفی.
+- **رنگ پروفایل Pro:** وضعیت Pro و رنگ اسم و پروفایل برای اکانت‌های Pro کار می‌کنه. اگه سرور برای اکانت رایگان رد کنه، رنگ روی صفحه برمی‌گرده و خطا نشون داده می‌شه، نه اینکه الکی موفق به نظر برسه.
 
-## How it is built
+## بقیه قابلیت‌ها
 
-There is one workflow: [.github/workflows/octosplus-build.yml](.github/workflows/octosplus-build.yml).
+- لاگین با اکانت سروش پلاس، چت و گروه و کانال لود می‌شن
+- ارسال و دریافت متن، عکس، فایل، ویس و رسانه
+- آپلود و دانلود از سرورهای رسانه سروش پلاس
+- ربات‌ها، کیبورد اینلاین و مینی‌اپ با پل وب‌ویو سروش
+- واکنش، نظرسنجی، استیکر، پوشه، تاپیک و استوری
+- لینک‌های `splus.ir` داخل برنامه باز می‌شن
 
-It pins OctoGram at a known commit, applies every OctoSplus change as patches inside the runner, verifies the patches, compiles the arm64 APK, wraps the same app as APKM, and publishes both files as a GitHub Release.
+## وضعیت فعلی و محدودیت‌ها
 
-Modes:
+- لاگین، آپلود، لود چت، ویرایش، فوروارد و حذف روی گوشی واقعی تست و تایید شدن.
+- رسانه تماس LiveKit و حالت روح روی گوشی در حال تست نهایی‌ان. زنگ خوردن تماس ورودی هنوز نگاشت نشده، دعوت تماس با لینک meet توی چت میاد.
+- بعضی سرویس‌های سروش پلاس هنوز نیومدن: ویترین، پستچین، کیف پول، قبض، فروشگاه، تایم‌لاین و درآمدزایی.
+- تغییر رنگ پروفایل اکانت Pro می‌خواد، سرور برای رایگان ردش می‌کنه.
+- تاپیک‌های پیام‌های ذخیره‌شده فقط کش محلیه، سرور فانکشن لیست ذخیره‌شده نداره.
+- ایموجی پریمیوم و کاستوم غیرفعاله، سروش پلاس نداره.
+- نوتیفیکیشن با اتصال دائمی کار می‌کنه، پوش FCM نداره.
 
-- `build`: compile the debug APK and APKM, publish a release. Pushing a change to the workflow file starts this automatically.
-- `inspect`: apply and verify patches only, no compile.
-- `release`: compile a signed release build. Signing keys come only from GitHub secrets, never from the repo.
+## ساخت از سورس
 
-Research notes, feature matrix and patch history live in [octosplus/](octosplus/).
+فقط یک ورک‌فلو هست: [.github/workflows/octosplus-build.yml](.github/workflows/octosplus-build.yml)
 
-## Credits
+OctoGram رو روی یک کامیت مشخص پین می‌کنه، همه تغییرات OctoSplus رو به شکل پچ داخل رانر اعمال و راستی‌آزمایی می‌کنه، APK آرم۶۴ رو کامپایل می‌کنه، همون برنامه رو APKM می‌کنه و هر دو رو به شکل GitHub Release منتشر می‌کنه.
 
-- [OctoGram](https://github.com/OctoGramApp/OctoGram): the client this is based on.
-- [SPlusthon](https://github.com/shayanheidari01/SPlusthon): protocol research for Soroush Plus, layer 182.
-- Telegram Android: the original open-source client underneath both.
+مودها:
+
+- `build`: کامپایل APK و APKM دیباگ و انتشار ریلیز. پوش کردن تغییر توی فایل ورک‌فلو خودش شروعش می‌کنه.
+- `inspect`: فقط اعمال و راستی‌آزمایی پچ‌ها، بدون کامپایل.
+- `release`: بیلد امضاشده ریلیز. کلید امضا فقط از GitHub secrets میاد، هیچ‌وقت از ریپو.
+
+یادداشت‌های تحقیق، جدول قابلیت‌ها و تاریخچه پچ‌ها توی [octosplus/](octosplus/) هست.
+
+## اعتبارها
+
+- [OctoGram](https://github.com/OctoGramApp/OctoGram): کلاینتی که این برنامه بر پایه اونه.
+- [SPlusthon](https://github.com/shayanheidari01/SPlusthon): تحقیق پروتکل سروش پلاس، لایه ۱۸۲.
+- Telegram Android: کلاینت متن‌باز اصلی زیر هر دو.
+
+</div>
