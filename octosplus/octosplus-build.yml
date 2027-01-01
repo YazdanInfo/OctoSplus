@@ -4501,12 +4501,46 @@ jobs:
               '"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000",'
               '"android_client_info":{"package_name":"io.github.yazdaninfo.octosplus"}},"oauth_client":[],"api_key":[{"current_key":"dummy"}],'
               '"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}')
+          # Log sweep 2027-01-01 build18: empty account churn, sponsored loop, file rename NPE
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java", [
+              (r"            \} else \{\n                ConnectionsManager\.getInstance\(a\);\n            \}",
+               "            } else if (UserConfig.getInstance(a).isClientActivated()) {\n                ConnectionsManager.getInstance(a);\n            }"),
+              (r"                    for \(int a = 0; a < UserConfig\.MAX_ACCOUNT_COUNT; a\+\+\) \{\n                        ConnectionsManager\.getInstance\(a\)\.checkConnection\(\);",
+               "                    for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {\n                        if (a == 0 || UserConfig.getInstance(a).isClientActivated() || ConnectionsManager.isInstanceCreated(a)) {\n                            ConnectionsManager.getInstance(a).checkConnection();\n                        }"),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java", [
+              (r"        return localInstance;\n    \}\n\n    public ConnectionsManager\(int instance\) \{",
+               "        return localInstance;\n    }\n\n    public static boolean isInstanceCreated(int num) {\n        return Instance[num] != null;\n    }\n\n    public ConnectionsManager(int instance) {"),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java", [
+              (r"                if \(result == null\) \{\n                    sponsoredMessages\.remove\(dialogId\);\n                \} else \{\n                    infoFinal\.loadTime = SystemClock\.elapsedRealtime\(\);",
+               "                if (result == null) {\n                    infoFinal.loading = false;\n                    infoFinal.loadTime = SystemClock.elapsedRealtime();\n                    infoFinal.messages = null;\n                } else {\n                    infoFinal.loading = false;\n                    infoFinal.loadTime = SystemClock.elapsedRealtime();"),
+              (r"message\.message = sponsoredMessage\.message;",
+               'message.message = sponsoredMessage.message != null ? sponsoredMessage.message : "";'),
+              (r"private boolean loadingSuggestedFilters;",
+               "private boolean loadingSuggestedFilters;\n    private long octoSuggestedFiltersLoadTime;"),
+              (r"    public void loadSuggestedFilters\(\) \{\n        if \(loadingSuggestedFilters\) \{\n            return;\n        \}",
+               "    public void loadSuggestedFilters() {\n        if (loadingSuggestedFilters || (octoSuggestedFiltersLoadTime != 0 && SystemClock.elapsedRealtime() - octoSuggestedFiltersLoadTime < 600000)) {\n            return;\n        }\n        octoSuggestedFiltersLoadTime = SystemClock.elapsedRealtime();"),
+          ])
+          edit_exact("TMessagesProj/src/main/java/org/telegram/messenger/FileLoadOperation.java", [
+              (r"private int renameRetryCount;",
+               "private int renameRetryCount;\n    private boolean octoRenameRetry;"),
+              (r"    private void onFinishLoadingFile\(final boolean increment, int finishCode, boolean preload\) \{\n        if \(state != stateDownloading && state != stateCancelling\) \{\n            return;\n        \}",
+               "    private void onFinishLoadingFile(final boolean increment, int finishCode, boolean preload) {\n        if (state != stateDownloading && state != stateCancelling && !octoRenameRetry) {\n            return;\n        }\n        octoRenameRetry = false;"),
+              (r"                            renameRetryCount\+\+;\n                            if \(renameRetryCount < 3\) \{\n                                state = stateDownloading;",
+               "                            renameRetryCount++;\n                            if (renameRetryCount < 3) {\n                                octoRenameRetry = true;"),
+          ])
           print("ALL PATCHES APPLIED")
           PY
 
       - name: Verify patches
         run: |
           set -x
+          grep -q "isInstanceCreated" TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
+          grep -q "isClientActivated()) {" TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+          grep -q "octoSuggestedFiltersLoadTime" TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+          grep -q "octoRenameRetry" TMessagesProj/src/main/java/org/telegram/messenger/FileLoadOperation.java
+          ! grep -q "sponsoredMessages.remove(dialogId)" TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
           grep -m1 "int LAYER" TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
           grep -qx '#define PFS_ENABLED 0' TMessagesProj/jni/tgnet/Defines.h
           grep -q 'defaultPorts = new int32_t\[4\] {-1, -1, -1, -1}' TMessagesProj/jni/tgnet/Datacenter.h
